@@ -4,7 +4,7 @@
   const dbx = window.supabase.createClient(SUPABASE_URL, KEY);
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  let me = null, myProfile = null, currentRoom = null, mediaChannel = null, ytPlayer = null, ytApiReady = false, activeMediaRow = null;
+  let me = null, myProfile = null, currentRoom = null, mediaChannel = null, ytPlayer = null, ytApiReady = false, activeMediaRow = null, mediaHeartbeat = null;
   const style = document.createElement("style");
   style.textContent = \`
     .mw-panel{background:#fff;border:1px solid #e4e9f0;border-radius:14px;padding:13px;margin:10px 0}
@@ -80,7 +80,7 @@
       }});
       status.textContent=(row.title||"فيديو مشترك")+" · اضغط تشغيل داخل المشغل إذا منع المتصفح التشغيل التلقائي.";
     }
-    async function savePlayback(playing) {
+    if(mediaHeartbeat)clearInterval(mediaHeartbeat);\n    async function savePlayback(playing) {
       if(!ytPlayer||!activeMediaRow||!canControl)return;
       let t=0;try{t=ytPlayer.getCurrentTime()||0}catch(_){}
       await dbx.from("chat_room_media_state").update({is_playing:playing,current_time_seconds:t,updated_by:me.id,updated_at:new Date().toISOString()}).eq("room_id",roomId);
@@ -160,7 +160,7 @@
     if(!$("roomChat"))return;
     const originalOpen=window.openRoom;
     if(typeof originalOpen==="function"){
-      window.openRoom=async function(r){currentRoom=r?.id||null;const result=await originalOpen.apply(this,arguments);const room=$("roomChat");let host=$("mwRoomPlayer");if(!host){host=panel("📺 فيديو الغرفة المشترك","mwRoomPlayer");const msgs=$("roomMsgs");msgs?.parentNode.insertBefore(host,msgs);}if(currentRoom){const {data:staff}=await dbx.from("admins").select("role").eq("user_id",me.id).maybeSingle();const {data:mod}=await dbx.from("chat_room_moderators").select("user_id").eq("room_id",currentRoom).eq("user_id",me.id).maybeSingle();await installSharedPlayer(host,currentRoom,["owner","admin"].includes(staff?.role)||!!mod);}return result;};
+      window.openRoom=async function(r){currentRoom=r?.id||null;const result=await originalOpen.apply(this,arguments);const room=$("roomChat");let host=$("mwRoomPlayer");if(!host){host=panel("📺 فيديو الغرفة المشترك","mwRoomPlayer");const msgs=$("roomMsgs");msgs?.parentNode.insertBefore(host,msgs);}if(currentRoom){const [{data:staff},{data:mod}]=await Promise.all([dbx.from("admins").select("role").eq("user_id",me.id).maybeSingle(),dbx.from("chat_room_moderators").select("user_id").eq("room_id",currentRoom).eq("user_id",me.id).maybeSingle()]);await installSharedPlayer(host,currentRoom,["owner","admin"].includes(staff?.role)||!!mod);}return result;};
     }
     const dmForm=$("dmSend");
     if(dmForm){
