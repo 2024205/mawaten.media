@@ -213,9 +213,9 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
   if(roomChat && !$('roomGiftBar')) roomChat.querySelector('#roomSend').insertAdjacentHTML('beforebegin','<div id="roomGiftBar" class="gift-bar"><div style="display:flex;justify-content:space-between;align-items:center"><b>🎁 هدايا مقاعد الضيافة</b><small>رصيدك: <b id="roomCoinBalance">0</b> Coins</small></div><div id="giftTargetLabel" class="muted">اختر عضواً جالساً على مقعد أولاً.</div><div id="roomGiftList" class="gift-list"></div><p id="roomGiftStatus" class="status"></p></div>');
   let targetSeatUser=null,seatChannel=null;
   const oldOpenRoom=openRoom;
-  openRoom=async function(r){if(seatChannel)await db.removeChannel(seatChannel);await oldOpenRoom(r);await refreshSeatUI();await refreshRoomGifts();seatChannel=db.channel('seat-watch-'+r.id).on('postgres_changes',{event:'*',schema:'public',table:'chat_room_voice_seats',filter:'room_id=eq.'+r.id},()=>refreshSeatUI()).subscribe();};
+  openRoom=async function(r){if(roomId&&roomId!==r.id&&user?.id){const {error}=await db.from('chat_room_voice_seats').delete().eq('room_id',roomId).eq('user_id',user.id);if(error)console.warn('تعذر تحرير المقعد عند تبديل الغرفة:',error.message);}if(seatChannel)await db.removeChannel(seatChannel);await oldOpenRoom(r);await refreshSeatUI();await refreshRoomGifts();seatChannel=db.channel('seat-watch-'+r.id).on('postgres_changes',{event:'*',schema:'public',table:'chat_room_voice_seats',filter:'room_id=eq.'+r.id},()=>refreshSeatUI()).subscribe();};
   const oldBack=$('back').onclick;
-  $('back').onclick=async function(){if(seatChannel){await db.removeChannel(seatChannel);seatChannel=null;}targetSeatUser=null;return oldBack?.()};
+  $('back').onclick=async function(){if(roomId&&user?.id){const {error}=await db.from('chat_room_voice_seats').delete().eq('room_id',roomId).eq('user_id',user.id);if(error)alert('تعذر تحرير مقعدك تلقائياً: '+error.message);}if(seatChannel){await db.removeChannel(seatChannel);seatChannel=null;}targetSeatUser=null;return oldBack?.()};
   async function refreshSeatUI(){
     if(!roomId)return;
     const {data:seats,error}=await db.from('chat_room_voice_seats').select('seat_number,user_id').eq('room_id',roomId).order('seat_number');
@@ -590,7 +590,7 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
   const backVoice=$('back')?.onclick;
   if($('back'))$('back').onclick=async function(){await stopVoice();if(voiceChannel){await db.removeChannel(voiceChannel);voiceChannel=null;}return backVoice?.()};
   const logoutVoice=$('logout')?.onclick;
-  if($('logout'))$('logout').onclick=async function(){await stopVoice();if(voiceChannel){await db.removeChannel(voiceChannel);voiceChannel=null;}return logoutVoice?.()};
+  if($('logout'))$('logout').onclick=async function(){await stopVoice();if(roomId&&user?.id){const {error}=await db.from('chat_room_voice_seats').delete().eq('room_id',roomId).eq('user_id',user.id);if(error)alert('تعذر تحرير مقعدك قبل الخروج: '+error.message);}if(voiceChannel){await db.removeChannel(voiceChannel);voiceChannel=null;}return logoutVoice?.()};
   window.addEventListener('beforeunload',()=>{localStream?.getTracks().forEach(t=>t.stop());});
 })();
 
