@@ -62,11 +62,12 @@
     if(!host||!roomId)return;
     host.innerHTML='<div class="mw-player" id="mwYoutubeFrame"><div style="color:white;display:grid;place-items:center;height:100%;font-size:13px">لا يوجد فيديو مشترك محدد حالياً</div></div><div class="mw-controls" id="mwYoutubeControls"></div><p id="mwYoutubeStatus" style="font-size:11px;color:#788397;margin:6px 0">الفيديو المختار يظهر لجميع الموجودين في الغرفة.</p>';
     const controls=$("mwYoutubeControls"), status=$("mwYoutubeStatus");
-    if(canControl) controls.innerHTML='<input id="mwYoutubeUrl" placeholder="ألصق رابط فيديو YouTube هنا"><button class="mw-btn" id="mwYoutubeSet">عرض للجميع</button><button class="mw-btn" id="mwYoutubeStop" type="button">إيقاف المشاركة</button>';
+    if(canControl) controls.innerHTML='<input id="mwYoutubeUrl" type="url" inputmode="url" placeholder="الصق رابط فيديو YouTube هنا"><button class="mw-btn" id="mwYoutubeSet" type="button">عرض للجميع</button><button class="mw-btn" id="mwYoutubeStop" type="button">إيقاف المشاركة</button>';
     async function render(row) {
       activeMediaRow=row||null;
       const frame=$("mwYoutubeFrame");if(!frame)return;
-      if(!row){frame.innerHTML='<div style="color:white;display:grid;place-items:center;height:100%;font-size:13px">لا يوجد فيديو مشترك محدد حالياً</div>';return;}
+      if(!row){host.classList.add("hidden");frame.innerHTML='<div style="color:white;display:grid;place-items:center;height:100%;font-size:13px">لا يوجد فيديو مشترك محدد حالياً</div>';return;}
+      host.classList.remove("hidden");
       const videoId=row.youtube_video_id;
       frame.innerHTML='<div id="mwYoutubeTarget" style="width:100%;height:100%"></div>';
       await loadYTApi();
@@ -163,7 +164,7 @@
     if(!$("roomChat"))return;
     const originalOpen=window.openRoom;
     if(typeof originalOpen==="function"){
-      window.openRoom=async function(r){currentRoom=r?.id||null;const result=await originalOpen.apply(this,arguments);const room=$("roomChat");let host=$("mwRoomPlayer");if(!host){host=panel("📺 فيديو الغرفة المشترك","mwRoomPlayer");const msgs=$("roomMsgs");msgs?.parentNode.insertBefore(host,msgs);}if(currentRoom){const [{data:staff},{data:mod}]=await Promise.all([dbx.from("admins").select("role").eq("user_id",me.id).maybeSingle(),dbx.from("chat_room_moderators").select("user_id").eq("room_id",currentRoom).eq("user_id",me.id).maybeSingle()]);await installSharedPlayer(host,currentRoom,["owner","admin"].includes(staff?.role)||!!mod);}return result;};
+      window.openRoom=async function(r){currentRoom=r?.id||null;const result=await originalOpen.apply(this,arguments);const room=$("roomChat");let host=$("mwRoomPlayer");if(!host){host=panel("📺 فيديو الغرفة المشترك","mwRoomPlayer");const seats=$("roomVoiceSeats");if(seats?.parentNode)seats.parentNode.insertBefore(host,seats);else{const msgs=$("roomMsgs");msgs?.parentNode.insertBefore(host,msgs);}host.classList.add("hidden");}if(currentRoom){const [{data:staff},{data:mod}]=await Promise.all([dbx.from("admins").select("role").eq("user_id",me.id).maybeSingle(),dbx.from("chat_room_moderators").select("user_id").eq("room_id",currentRoom).eq("user_id",me.id).maybeSingle()]);await installSharedPlayer(host,currentRoom,["owner","admin"].includes(staff?.role)||!!mod);}return result;};
     }
     const dmForm=$("dmSend");
     if(dmForm){
