@@ -104,7 +104,7 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
     if(!user||user.is_anonymous)return;
     const [{data:w},{data:g}]=await Promise.all([db.from('chat_wallets').select('coins').eq('user_id',user.id).maybeSingle(),db.from('chat_gifts').select('id,name,emoji,coin_cost').eq('is_active',true).order('sort_order')]);
     $('roomCoinBalance').textContent=w?.coins??0;
-    $('roomGiftList').innerHTML=(g||[]).map(x=>'<button type="button" class="gift-choice" data-room-gift="'+x.id+'"><b>'+esc(x.emoji)+'</b>'+esc(x.name)+'<small>'+x.coin_cost+' Coins</small></button>').join('')||'<span class="muted">لا توجد هدايا متاحة.</span>';
+    const balance=Number(w?.coins||0);$('roomGiftList').innerHTML=(g||[]).map(x=>'<button type="button" class="gift-choice" data-room-gift="'+x.id+'" '+(balance<x.coin_cost?'disabled':'')+'><b>'+esc(x.emoji)+'</b>'+esc(x.name)+'<small>'+x.coin_cost+' Coins</small></button>').join('')||'<span class="muted">لا توجد هدايا متاحة.</span>';
     $('roomGiftList').querySelectorAll('[data-room-gift]').forEach(b=>b.onclick=()=>sendRoomGift(b.dataset.roomGift));
   }
   async function sendRoomGift(giftId){
