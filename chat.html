@@ -114,6 +114,33 @@ body.mw-menu-open .mw-app-drawer{transform:translateX(0)}body.mw-menu-open .mw-a
  .mw-live-room #roomVoiceSeats .seat{height:68px;min-height:68px;max-height:68px}
 }
 
+
+/* Mawaten live broadcast refresh */
+.mw-live-room #roomVoiceSeats{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,94px);gap:4px 8px;max-height:none;overflow:visible;flex:0 0 auto;padding:7px 10px;background:transparent}
+.mw-live-room #roomVoiceSeats .seat,.mw-live-room #roomVoiceSeats .seat.occupied{height:94px;min-height:94px;max-height:94px;overflow:visible;position:relative;border:0;border-radius:0;background:transparent;backdrop-filter:none;box-shadow:none;padding:5px 3px;gap:2px}
+.mw-live-room #roomVoiceSeats .seat-profile{width:100%;gap:2px}
+.mw-live-room #roomVoiceSeats [data-seat-leave],.mw-live-room #roomVoiceSeats [data-gift-target]{display:none!important}
+.mw-live-room #roomVoiceSeats .seat>small:not(.voice-live-label):not(.seat-rank):not(.seat-coins){display:none!important}
+.mw-live-room #roomVoiceSeats .seat-avatar{width:43px;height:43px;flex:0 0 43px;border-radius:50%;overflow:hidden;border:2px solid rgba(230,203,137,.85);background:#24364f}
+.mw-live-room #roomVoiceSeats .seat-avatar img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+.mw-live-room #roomVoiceSeats .seat-more{position:absolute;top:3px;left:4px;width:24px;height:24px;border:1px solid #ffffff20;border-radius:50%;background:#101d30cc;color:#fff;font-size:17px;line-height:1;padding:0;z-index:4}
+.mw-live-room #roomVoiceSeats .seat-actions{position:absolute;z-index:20;top:27px;left:4px;display:grid;gap:5px;min-width:142px;padding:7px;border:1px solid #526783;border-radius:12px;background:#101d30f5;box-shadow:0 12px 28px #0009}
+.mw-live-room #roomVoiceSeats .seat-actions button{border:1px solid #ffffff18;border-radius:8px;background:#20334e;color:#fff;padding:7px 9px;font-size:11px;text-align:right}
+.mw-live-room #roomVoiceSeats .seat-actions button:active{background:#9b793d}
+.mw-live-room #mwRoomPlayer{order:1;position:relative;z-index:5;width:min(calc(100% - 24px),250px);max-width:250px;margin:5px auto 2px;padding:5px;border-radius:14px;background:rgba(22,36,57,.78);border:1px solid rgba(220,195,139,.25);box-shadow:0 8px 24px #0005}
+.mw-live-room #mwRoomPlayer .mw-player{max-height:140px}
+.mw-live-room #mwYoutubeFrame{max-height:140px}
+.mw-live-room #roomVoiceSeats{order:2}
+.mw-live-room #roomPeople{order:3}
+.mw-live-room #roomMsgs{order:4;min-height:70px}
+.mw-live-room #roomSend{order:5}
+.mw-live-room #roomGiftBar{order:6}
+#memberModal>section{background:linear-gradient(155deg,#172943,#0c1728);border:1px solid #40516b;color:#fff;box-shadow:0 18px 55px #0008}
+#memberModal #memberCard,#memberModal #memberCard p,#memberModal #memberCard b,#memberModal #memberCard small,#memberModal #memberCard .muted{color:#fff!important}
+#memberModal .member-profile-stats .card{background:#ffffff0d;border:1px solid #ffffff20;color:#fff;padding:10px 6px}
+#memberModal .member-profile-stats b{color:#fff!important;font-size:18px}
+#memberModal .member-profile-stats small{display:block;color:#e5eaf2!important;font-size:11px}
+@media(max-width:600px){.mw-live-room #roomVoiceSeats{grid-template-rows:repeat(2,86px);gap:4px 6px;padding:5px 7px}.mw-live-room #roomVoiceSeats .seat,.mw-live-room #roomVoiceSeats .seat.occupied{height:86px;min-height:86px;max-height:86px}.mw-live-room #roomVoiceSeats .seat-avatar{width:39px;height:39px;flex-basis:39px}.mw-live-room #mwRoomPlayer{width:min(calc(100% - 28px),220px)}.mw-live-room #mwYoutubeFrame{max-height:124px}}
 </style></head><body>
 <header class="top"><div class="brand"><div class="mark">م</div><div><h1>شات مُواطن</h1><small>صوت المواطن.. نبض الوطن</small></div></div><div style="display:flex;gap:7px"><a id="socialLink" href="/social.html">المجتمع</a><a id="adminLink" class="hidden" href="/chat-admin.html">إدارة الشات</a><a href="/">موقع مُواطن</a><button id="logout" class="hidden">خروج</button></div></header>
 <main id="auth" class="wrap auth"><section class="card"><div class="center"><div class="mark">م</div><h2 id="authTitle">مرحباً بك في شات مُواطن</h2><p class="muted">سجّل الدخول أو أنشئ حساباً للانضمام إلى المجتمع</p></div><form id="authForm"><div id="signupFields" class="hidden"><label>اسم العرض</label><input id="display" class="field" maxlength="40" placeholder="اسمك الظاهر"><label>اسم المستخدم</label><input id="username" class="field" maxlength="24" placeholder="حروف إنجليزية وأرقام و _"></div><label>البريد الإلكتروني</label><input id="email" type="email" class="field" required><label>كلمة المرور</label><input id="password" type="password" minlength="8" class="field" required><button id="authBtn" class="btn dark full">تسجيل الدخول</button></form><div class="center"><button id="switch" class="switch">إنشاء حساب جديد</button><button id="guestBtn" class="switch">الدخول كزائر دون بريد إلكتروني</button><button id="forgotBtn" class="switch" type="button">نسيت كلمة المرور؟</button></div><p class="hint">يمكنك الدخول كزائر والمشاركة في الغرف العامة. الرسائل الخاصة والمحفظة والهدايا تحتاج حساباً دائماً.</p><div id="authStatus" class="status"></div></section></main>
@@ -186,7 +213,7 @@ db.from("chat_user_badges").select("label").eq("user_id",id),
 db.from("chat_follows").select("follower_id").eq("follower_id",user.id).eq("followed_id",id).maybeSingle()
 ]);
 const canFollow=!user?.is_anonymous&&id!==user.id,isFollowing=!!followRow;
-$("memberCard").innerHTML='<div style="height:110px;border-radius:10px;background:linear-gradient(120deg,#15243d,#49617d);background-size:cover;background-position:center;'+(p.cover_url?'background-image:url(&quot;'+esc(p.cover_url)+'&quot;)':'')+'"></div><div style="display:flex;align-items:end;gap:10px;margin-top:-24px;padding:0 10px"><div class="avatar" style="width:68px;height:68px;border:4px solid white">'+(p.avatar_url?'<img src="'+esc(p.avatar_url)+'" style="width:100%;height:100%;object-fit:cover">':esc((p.display_name||"م").slice(0,1)))+'</div><div><b>'+esc(p.display_name)+'</b><div class="muted">@'+esc(p.username)+'</div></div></div><div class="grid2" style="margin:12px 0"><div class="card center"><b>'+esc(p.public_id||"—")+'</b><small>رقم العضوية</small></div><div class="card center"><b>'+Number(p.level||1)+'</b><small>المستوى</small></div><div class="card center"><b>'+(followers||0)+'</b><small>متابعون</small></div><div class="card center"><b>'+(following||0)+'</b><small>يتابع</small></div></div><p>'+esc(p.bio||"لا توجد نبذة شخصية.")+'</p><p class="muted">'+esc(p.country||"")+'</p>'+(canFollow?'<button class="btn dark full" id="memberFollowBtn">'+(isFollowing?"إلغاء المتابعة":"متابعة العضو")+'</button>':'')+'<div class="room-people">'+(badges||[]).map(x=>'<span class="pill">🏅 '+esc(x.label)+'</span>').join("")+'</div>';
+$("memberCard").innerHTML='<div style="height:110px;border-radius:10px;background:linear-gradient(120deg,#15243d,#49617d);background-size:cover;background-position:center;'+(p.cover_url?'background-image:url(&quot;'+esc(p.cover_url)+'&quot;)':'')+'"></div><div style="display:flex;align-items:end;gap:10px;margin-top:-24px;padding:0 10px"><div class="avatar" style="width:68px;height:68px;border:4px solid white">'+(p.avatar_url?'<img src="'+esc(p.avatar_url)+'" style="width:100%;height:100%;object-fit:cover">':esc((p.display_name||"م").slice(0,1)))+'</div><div><b>'+esc(p.display_name)+'</b><div class="muted">@'+esc(p.username)+'</div></div></div><div class="grid2 member-profile-stats" style="margin:12px 0"><div class="card center"><b>'+esc(p.public_id||"—")+'</b><small>رقم العضوية</small></div><div class="card center"><b>'+Number(p.level||1)+'</b><small>المستوى</small></div><div class="card center"><b>'+(followers||0)+'</b><small>متابعون</small></div><div class="card center"><b>'+(following||0)+'</b><small>يتابع</small></div></div><p>'+esc(p.bio||"لا توجد نبذة شخصية.")+'</p><p class="muted">'+esc(p.country||"")+'</p>'+(canFollow?'<button class="btn dark full" id="memberFollowBtn">'+(isFollowing?"إلغاء المتابعة":"متابعة العضو")+'</button>':'')+'<div class="room-people">'+(badges||[]).map(x=>'<span class="pill">🏅 '+esc(x.label)+'</span>').join("")+'</div>';
 $("memberModal").classList.remove("hidden");
 const followBtn=$("memberFollowBtn");
 if(followBtn)followBtn.onclick=async()=>{followBtn.disabled=true;const result=isFollowing?await db.from("chat_follows").delete().eq("follower_id",user.id).eq("followed_id",id):await db.from("chat_follows").insert({follower_id:user.id,followed_id:id});if(result.error){alert("تعذر تحديث المتابعة: "+result.error.message);followBtn.disabled=false;return}await loadMembers();await openMemberProfile(id)};
@@ -250,8 +277,36 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
     if(ids.length){const {data:ps}=await db.from('chat_profiles').select('user_id,display_name,avatar_url,public_id,level,membership_tier,vip_level').in('user_id',ids);(ps||[]).forEach(p=>profileCache[p.user_id]=p);}
     const bySeat=new Map((seats||[]).map(s=>[s.seat_number,s]));
     const previousSeatIds=new Set([...$('roomVoiceSeats').querySelectorAll('.seat.occupied [data-seat-profile]')].map(b=>b.dataset.seatProfile));
-    $('roomVoiceSeats').innerHTML=Array.from({length:9},(_,i)=>{const n=i+1,s=bySeat.get(n),p=s?(profileCache[s.user_id]||{}):null,vip=Math.min(4,Math.max(0,Number(p?.vip_level||0)));return '<div class="seat '+(s?'occupied ':'')+(s?'vip-'+vip+' ':'')+(s&&!previousSeatIds.has(s.user_id)?'seat-entering':'')+'">'+(s?'<button type="button" class="seat-profile" data-seat-profile="'+s.user_id+'"><span class="seat-avatar">'+(p.avatar_url?'<img src="'+esc(p.avatar_url)+'" alt="">':esc((p.display_name||'م').slice(0,1)))+'</span><b>'+esc(p.display_name||'عضو')+'</b></button><small>مقعد '+n+' · مستوى '+esc(p.level||1)+'</small>'+(p.membership_tier?'<small class="seat-rank">'+esc(p.membership_tier)+'</small>':'')+'<button type="button" class="btn" data-gift-target="'+s.user_id+'">🎁</button>'+(s.user_id===user.id?'<button type="button" class="switch" data-seat-leave>مغادرة</button>':''):'<span class="seat-avatar">＋</span><small>مقعد '+n+' فارغ</small>'+(user&&!user.is_anonymous?'<button type="button" class="btn" data-seat-take="'+n+'">اصعد</button>':''))+'</div>';}).join('');
-    $('roomVoiceSeats').querySelectorAll('[data-seat-profile]').forEach(b=>b.onclick=()=>openMemberProfile(b.dataset.seatProfile));
+    $('roomVoiceSeats').innerHTML=Array.from({length:6},(_,i)=>{const n=i+1,s=bySeat.get(n),p=s?(profileCache[s.user_id]||{}):null,vip=Math.min(4,Math.max(0,Number(p?.vip_level||0)));return '<div class="seat '+(s?'occupied ':'')+(s?'vip-'+vip+' ':'')+(s&&!previousSeatIds.has(s.user_id)?'seat-entering':'')+'">'+(s?'<button type="button" class="seat-more" data-seat-menu="'+s.user_id+'" aria-label="خيارات القست">⋮</button><button type="button" class="seat-profile" data-seat-profile="'+s.user_id+'"><span class="seat-avatar">'+(p.avatar_url?'<img src="'+esc(p.avatar_url)+'" alt="">':esc((p.display_name||'م').slice(0,1)))+'</span><b>'+esc(p.display_name||'عضو')+'</b></button><small>مقعد '+n+' · مستوى '+esc(p.level||1)+'</small>'+(p.membership_tier?'<small class="seat-rank">'+esc(p.membership_tier)+'</small>':'')+'<button type="button" class="btn" data-gift-target="'+s.user_id+'">🎁</button>'+(s.user_id===user.id?'<button type="button" class="switch" data-seat-leave>مغادرة</button>':''):'<span class="seat-avatar">＋</span><small>مقعد '+n+' فارغ</small>'+(user&&!user.is_anonymous?'<button type="button" class="btn" data-seat-take="'+n+'">اصعد</button>':''))+'</div>';}).join('');
+    $('roomVoiceSeats').querySelectorAll('[data-seat-profile]').forEach(b=>b.onclick=e=>{e.preventDefault();b.parentElement.querySelector('[data-seat-menu]')?.click();});
+    $('roomVoiceSeats').querySelectorAll('[data-seat-menu]').forEach(b=>b.onclick=async e=>{
+      e.preventDefault();e.stopPropagation();
+      const id=b.dataset.seatMenu,card=b.closest('.seat');if(!id||!card)return;
+      const existingMenu=card.querySelector('.seat-actions');if(existingMenu){existingMenu.remove();return;}
+      const panel=document.createElement('div');panel.className='seat-actions';
+      const add=(label,fn)=>{const x=document.createElement('button');x.type='button';x.textContent=label;x.onclick=async ev=>{ev.stopPropagation();await fn();panel.remove();};panel.appendChild(x);};
+      add('الملف الشخصي',()=>openMemberProfile(id));
+      add('إهداء',()=>{targetSeatUser=id;const p=profileCache[id]||{};$('giftTargetLabel').textContent='المستلم المحدد: '+(p.display_name||'عضو')+' · '+(p.public_id||'');if(!$('roomGiftBar')?.classList.contains('open'))$('giftDrawerToggle')?.click();});
+      if(id===user.id){
+        add('نزول من القست',async()=>{await db.from('chat_room_voice_seats').delete().eq('room_id',roomId).eq('user_id',user.id);await refreshSeatUI();});
+        add('تشغيل / إيقاف المايك',()=>document.querySelector('[data-voice-mic]')?.click());
+      }else{
+        const {data:staff}=await db.from('admins').select('role').eq('user_id',user.id).maybeSingle();
+        if(['owner','admin'].includes(staff?.role)){
+          add('إنزال العضو من القست',async()=>{
+            const {error}=await db.from('chat_room_voice_seats').delete().eq('room_id',roomId).eq('user_id',id);
+            if(error)alert('تعذر إنزال العضو: '+error.message);else await refreshSeatUI();
+          });
+          add('كتم المايك 10 دقائق',async()=>{
+            const {error}=await db.from('chat_room_moderation').insert({room_id:roomId,user_id:id,action:'mute',expires_at:new Date(Date.now()+10*60000).toISOString(),reason:'كتم من خيارات مقعد القست',created_by:user.id});
+            if(error){alert('تعذر كتم المايك: '+error.message);return;}
+            window.dispatchEvent(new CustomEvent('mw-room-mute-member',{detail:{userId:id}}));
+            alert('تم إرسال أمر كتم المايك لمدة 10 دقائق.');
+          });
+        }
+      }
+      card.appendChild(panel);
+    });
     $('roomVoiceSeats').querySelectorAll('[data-gift-target]').forEach(b=>b.onclick=()=>{targetSeatUser=b.dataset.giftTarget;const p=profileCache[targetSeatUser]||{};$('giftTargetLabel').textContent='المستلم المحدد: '+(p.display_name||'عضو')+' · '+(p.public_id||'');});
     $('roomVoiceSeats').querySelectorAll('[data-seat-take]').forEach(b=>b.onclick=async()=>{
       if(b.dataset.busy==='1')return;
@@ -503,6 +558,7 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
   const voiceObserver=new MutationObserver(()=>{if($('roomVoiceSeats'))refreshVoiceBadges();if(localStream&&roomId&&$('roomVoiceSeats')&&![...$('roomVoiceSeats').querySelectorAll('[data-seat-profile]')].some(b=>b.dataset.seatProfile===user?.id)){stopVoice();return;}const live=new Set(seatIds());for(const id of [...voicePeers.keys()])if(!live.has(id))closePeer(id);if(localStream)for(const id of live)if(!voicePeers.has(id)&&String(user.id)<String(id))makeVoiceOffer(id).catch(()=>{});});
   if($('roomVoiceSeats'))voiceObserver.observe($('roomVoiceSeats'),{childList:true,subtree:true});
   function sendVoice(event,payload){if(voiceChannel&&voiceChannel.state==='joined')voiceChannel.send({type:'broadcast',event,payload});}
+  window.addEventListener('mw-room-mute-member',e=>{const id=e.detail?.userId;if(id&&voiceChannel?.state==='joined')sendVoice('voice-signal',{kind:'moderated-mute',from:user?.id,to:id});});
   async function ensureVoiceChannel(){
     if(voiceChannel&&voiceChannel.state==='joined')return;
     if(!roomId)return;
@@ -520,6 +576,7 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
         if(payload.active&&localStream&&String(user.id)<String(from))await makeVoiceOffer(from);
         return;
       }
+      if(payload.kind==='moderated-mute'){if(payload.to===user?.id){await stopVoice();voiceStatus('تم كتم المايك بواسطة مشرف الغرفة.');}return;}
       if(payload.kind==='offer'){
         if(!localStream)return;
         const pc=getPeer(from);
@@ -568,6 +625,8 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
   }
   function monitorStream(id,stream){voiceState.set(id,{...(voiceState.get(id)||{}),active:true,speaking:false});}
   async function startVoice(){
+    const {data:activeMute}=await db.from('chat_room_moderation').select('id').eq('room_id',roomId).eq('user_id',user.id).eq('action','mute').gt('expires_at',new Date().toISOString()).limit(1).maybeSingle();
+    if(activeMute){voiceStatus('الميكروفون مكتوم مؤقتاً من مشرف الغرفة.');return;}
     if(user?.is_anonymous){voiceStatus('يلزم تسجيل الدخول بحساب دائم لتشغيل المايك.');return;}
     const {data:seat}=await db.from('chat_room_voice_seats').select('seat_number').eq('room_id',roomId).eq('user_id',user.id).maybeSingle();
     if(!seat){voiceStatus('اجلس على أحد المقاعد أولاً قبل تشغيل المايك.');return;}
