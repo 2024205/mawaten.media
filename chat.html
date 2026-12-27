@@ -120,6 +120,7 @@ body.mw-menu-open .mw-app-drawer{transform:translateX(0)}body.mw-menu-open .mw-a
 .mw-live-room #roomVoiceSeats .seat,.mw-live-room #roomVoiceSeats .seat.occupied{height:94px;min-height:94px;max-height:94px;overflow:visible;position:relative;border:1px solid rgba(255,255,255,.09);border-radius:18px;background:rgba(255,255,255,.035);backdrop-filter:blur(12px);box-shadow:inset 0 1px 0 rgba(255,255,255,.055);padding:5px 3px;gap:2px}
 .mw-live-room #roomVoiceSeats .seat.occupied{border-color:rgba(213,173,89,.27);background:rgba(255,255,255,.055)}
 .mw-live-room #roomVoiceSeats .seat-profile{width:100%;gap:2px}
+.mw-live-room #roomVoiceSeats [data-seat-leave]{display:none!important}
 .mw-live-room #roomVoiceSeats .seat-avatar{width:43px;height:43px;flex:0 0 43px;border-radius:50%;overflow:hidden;border:2px solid rgba(230,203,137,.85);background:#24364f}
 .mw-live-room #roomVoiceSeats .seat-avatar img{width:100%;height:100%;border-radius:50%;object-fit:cover}
 .mw-live-room #roomVoiceSeats .seat-more{position:absolute;top:3px;left:4px;width:24px;height:24px;border:1px solid #ffffff20;border-radius:50%;background:#101d30cc;color:#fff;font-size:17px;line-height:1;padding:0;z-index:4}
@@ -277,11 +278,11 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
     const bySeat=new Map((seats||[]).map(s=>[s.seat_number,s]));
     const previousSeatIds=new Set([...$('roomVoiceSeats').querySelectorAll('.seat.occupied [data-seat-profile]')].map(b=>b.dataset.seatProfile));
     $('roomVoiceSeats').innerHTML=Array.from({length:6},(_,i)=>{const n=i+1,s=bySeat.get(n),p=s?(profileCache[s.user_id]||{}):null,vip=Math.min(4,Math.max(0,Number(p?.vip_level||0)));return '<div class="seat '+(s?'occupied ':'')+(s?'vip-'+vip+' ':'')+(s&&!previousSeatIds.has(s.user_id)?'seat-entering':'')+'">'+(s?'<button type="button" class="seat-more" data-seat-menu="'+s.user_id+'" aria-label="خيارات القست">⋮</button><button type="button" class="seat-profile" data-seat-profile="'+s.user_id+'"><span class="seat-avatar">'+(p.avatar_url?'<img src="'+esc(p.avatar_url)+'" alt="">':esc((p.display_name||'م').slice(0,1)))+'</span><b>'+esc(p.display_name||'عضو')+'</b></button><small>مقعد '+n+' · مستوى '+esc(p.level||1)+'</small>'+(p.membership_tier?'<small class="seat-rank">'+esc(p.membership_tier)+'</small>':'')+'<button type="button" class="btn" data-gift-target="'+s.user_id+'">🎁</button>'+(s.user_id===user.id?'<button type="button" class="switch" data-seat-leave>مغادرة</button>':''):'<span class="seat-avatar">＋</span><small>مقعد '+n+' فارغ</small>'+(user&&!user.is_anonymous?'<button type="button" class="btn" data-seat-take="'+n+'">اصعد</button>':''))+'</div>';}).join('');
-    $('roomVoiceSeats').querySelectorAll('[data-seat-profile]').forEach(b=>b.onclick=()=>openMemberProfile(b.dataset.seatProfile));
+    $('roomVoiceSeats').querySelectorAll('[data-seat-profile]').forEach(b=>b.onclick=e=>{e.preventDefault();b.parentElement.querySelector('[data-seat-menu]')?.click();});
     $('roomVoiceSeats').querySelectorAll('[data-seat-menu]').forEach(b=>b.onclick=async e=>{
       e.preventDefault();e.stopPropagation();
       const id=b.dataset.seatMenu,card=b.closest('.seat');if(!id||!card)return;
-      card.querySelector('.seat-actions')?.remove();
+      const existingMenu=card.querySelector('.seat-actions');if(existingMenu){existingMenu.remove();return;}
       const panel=document.createElement('div');panel.className='seat-actions';
       const add=(label,fn)=>{const x=document.createElement('button');x.type='button';x.textContent=label;x.onclick=async ev=>{ev.stopPropagation();await fn();panel.remove();};panel.appendChild(x);};
       add('الملف الشخصي',()=>openMemberProfile(id));
