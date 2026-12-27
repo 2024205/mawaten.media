@@ -89,6 +89,7 @@
     const {data:row}=await dbx.from("chat_room_media_state").select("*").eq("room_id",roomId).maybeSingle();
     await render(row);
     if(canControl){
+      mediaHeartbeat=setInterval(()=>{if(activeMediaRow?.is_playing)savePlayback(true);},8000);
       $("mwYoutubeSet").onclick=async()=>{
         const id=getVideoId($("mwYoutubeUrl").value);if(!id){status.textContent="رابط YouTube غير صالح.";return;}
         const {error}=await dbx.from("chat_room_media_state").upsert({room_id:roomId,youtube_video_id:id,title:"فيديو مشترك",is_playing:false,current_time_seconds:0,updated_by:me.id,updated_at:new Date().toISOString()});
@@ -102,6 +103,7 @@
       const next=payload.new;
       if(!activeMediaRow||activeMediaRow.youtube_video_id!==next.youtube_video_id){if(ytPlayer?.destroy)ytPlayer.destroy();await render(next);return;}
       activeMediaRow=next;
+      if(next.updated_by===me.id)return;
       if(ytPlayer&&ytPlayer.seekTo){
         try{const now=ytPlayer.getCurrentTime();if(Math.abs(now-Number(next.current_time_seconds||0))>4)ytPlayer.seekTo(Number(next.current_time_seconds||0),true);if(next.is_playing)ytPlayer.playVideo();else ytPlayer.pauseVideo();}catch(_){}
       }
@@ -226,6 +228,8 @@
       const {data:targetMod}=await dbx.from("chat_room_moderators").select("user_id").eq("room_id",currentRoom).eq("user_id",id).maybeSingle();
       box.innerHTML+='<button id="mwToggleMod">'+(targetMod?"إزالة مشرف الغرفة":"تعيين مشرف الغرفة")+'</button>';
     }
+    const {data:rank}=await dbx.from("chat_profiles").select("membership_tier,vip_level").eq("user_id",id).maybeSingle();
+    if(rank){const badge=document.createElement("div");badge.className="mw-mini-tag";badge.style.color="#9a742c";badge.textContent=(rank.membership_tier||"عضو")+(rank.vip_level>=4?" · ✨ دخول مميز":rank.vip_level>=2?" · 🐎 دخول VIP":"");card.appendChild(badge);}
     card.appendChild(box);
     $("mwUnfollowProfile")?.addEventListener("click",async()=>{const {error}=await dbx.from("chat_follows").delete().eq("follower_id",me.id).eq("followed_id",id);if(error)alert(error.message);else{alert("تم إلغاء المتابعة.");box.remove();}});
     $("mwBlockProfile").onclick=async()=>{const result=blocked?await dbx.from("chat_user_blocks").delete().eq("blocker_id",me.id).eq("blocked_id",id):await dbx.from("chat_user_blocks").insert({blocker_id:me.id,blocked_id:id});alert(result.error?result.error.message:(blocked?"تم إلغاء الحظر.":"تم حظر العضو."));};
@@ -267,7 +271,7 @@
     if(!me.is_anonymous)await dbx.rpc("refresh_my_chat_membership_tier");
     const {data:refreshed}=await dbx.from("chat_profiles").select("level,membership_tier,vip_level").eq("user_id",me.id).maybeSingle();
     const level=$("miniLevel");
-    if(level&&refreshed){const tag=document.createElement("small");tag.className="mw-mini-tag";tag.textContent=(refreshed.membership_tier||"عضو جديد")+(refreshed.vip_level>0?" · VIP "+refreshed.vip_level:"");level.parentNode.appendChild(tag);}
+    if(level&&refreshed){const tag=document.createElement("small");tag.className="mw-mini-tag";tag.textContent=(refreshed.membership_tier||"عضو جديد")+(refreshed.vip_level>0?" · VIP "+refreshed.vip_level:"")+(refreshed.vip_level>=4?" ✨ دخول مميز":refreshed.vip_level>=2?" 🐎 دخول VIP":"");level.parentNode.appendChild(tag);}
     if($("tab-feed"))await initStories();
     await initChat();
     await initAdmin();
