@@ -22,10 +22,18 @@ Deno.serve(async (req: Request) => {
     const { data: callerData, error: callerError } = await admin.auth.getUser(token);
     const caller = callerData?.user;
     if (callerError || !caller || caller.is_anonymous) return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401, headers: cors });
-    const { data: ownerRow, error: ownerError } = await admin.from("admins").select("role").eq("user_id", caller.id).maybeSingle();
-    if (ownerError || ownerRow?.role !== "owner") return new Response(JSON.stringify({ error: "owner_only" }), { status: 403, headers: cors });
-
+    const [{ data: staffRow, error: staffError }, { data: agentRow, error: agentError }] = await Promise.all([
+      admin.from("admins").select("role").eq("user_id", caller.id).maybeSingle(),
+      admin.from("chat_agents").select("is_active").eq("user_id", caller.id).eq("is_active", true).maybeSingle(),
+    ]);
+    if (staffError || agentError) return new Response(JSON.stringify({ error: "permission_check_failed" }), { status: 500, headers: cors });
+    const isOwner = staffRow?.role === "owner";
+    const isAgent = agentRow?.is_active === true;
     const body = await req.json();
+    const agentAllowedActions = ["search", "recovery_link"];
+    if (!isOwner && !(isAgent && agentAllowedActions.includes(String(body.action || "")))) {
+      return new Response(JSON.stringify({ error: "owner_or_agent_required" }), { status: 403, headers: cors });
+    }
     if (body.action === "search") {
       const query = String(body.query || "").trim().toLowerCase().slice(0, 160);
       const { data: usersData, error } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
