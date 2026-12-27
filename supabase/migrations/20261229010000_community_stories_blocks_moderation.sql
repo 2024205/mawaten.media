@@ -249,3 +249,67 @@ create policy "Owner manages chat media for members" on storage.objects
 for all to authenticated
 using (bucket_id='chat-media' and (select private.is_chat_owner()))
 with check (bucket_id='chat-media' and (select private.is_chat_owner()));
+
+-- Room moderators can mute temporarily and remove a member from a voice seat.
+alter table public.chat_user_restrictions add column if not exists room_id uuid references public.chat_rooms(id) on delete cascade;
+drop policy if exists "Members see own active restrictions" on public.chat_user_restrictions;
+create policy "Members see own active restrictions" on public.chat_user_restrictions
+for select to authenticated using (target_user_id=(select auth.uid()));
+drop policy if exists "Staff see restrictions" on public.chat_user_restrictions;
+create policy "Staff see restrictions" on public.chat_user_restrictions
+for select to authenticated using (
+  exists(select 1 from public.admins a where a.user_id=(select auth.uid()) and a.role in ('owner','admin'))
+  or (room_id is not null and (select private.is_room_moderator(room_id)))
+);
+create or replace function private.enforce_chat_restrictions()
+returns trigger
+language plpgsql
+security definer
+set search_path=''
+as $$
+declare v_uid uuid := (select auth.uid()); v_room uuid := null;
+begin
+  if v_uid is null then return new; end if;
+  if TG_TABLE_NAME='chat_messages' then v_room := new.room_id; end if;
+  if exists(select 1 from public.chat_user_restrictions r
+    where r.target_user_id=v_uid and r.revoked_at is null
+      and (r.expires_at is null or r.expires_at>now())
+      and r.restriction_type='ban' and r.room_id is null) then
+    raise exception 'chat_account_banned';
+  end if;
+  if exists(select 1 from public.chat_user_restrictions r
+    where r.target_user_id=v_uid and r.revoked_at is null
+      and (r.expires_at is null or r.expires_at>now())
+      and r.restriction_type='mute'
+      and (r.room_id is null or r.room_id=v_room)) then
+    raise exception 'chat_account_muted';
+  end if;
+  return new;
+end;
+$$;
+drop policy if exists "Members leave own guest seats" on public.chat_room_voice_seats;
+create policy "Members leave own guest seats" on public.chat_room_voice_seats
+for delete to authenticated
+using (user_id=(select auth.uid()) or (select private.is_room_moderator(room_id)));
+
+create or replace function public.moderate_chat_room_member(
+  p_room_id uuid, p_target_user_id uuid, p_minutes integer default 10, p_reason text default ''
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path=''
+as $$
+declare v_uid uuid := (select auth.uid());
+begin
+  if v_uid is null or not (select private.is_room_moderator(p_room_id)) then raise exception 'room_moderator_required'; end if;
+  if p_target_user_id=v_uid then raise exception 'cannot_moderate_self'; end if;
+  if p_minutes<1 or p_minutes>1440 then raise exception 'invalid_mute_duration'; end if;
+  insert into public.chat_user_restrictions(target_user_id,restriction_type,reason,expires_at,created_by,room_id)
+  values(p_target_user_id,'mute',left(coalesce(p_reason,''),240),now()+make_interval(mins=>p_minutes),v_uid,p_room_id);
+  delete from public.chat_room_voice_seats where room_id=p_room_id and user_id=p_target_user_id;
+  return jsonb_build_object('success',true,'muted_minutes',p_minutes);
+end;
+$$;
+revoke all on function public.moderate_chat_room_member(uuid,uuid,integer,text) from public;
+grant execute on function public.moderate_chat_room_member(uuid,uuid,integer,text) to authenticated;
