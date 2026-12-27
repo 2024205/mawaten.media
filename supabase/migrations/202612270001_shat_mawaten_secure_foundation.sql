@@ -168,7 +168,7 @@ grant select on public.chat_rooms to anon, authenticated;
 grant select, insert, update, delete on public.chat_rooms to authenticated;
 
 -- Realtime subscriptions for authenticated private conversations.
-do $
+do $$
 begin
   if not exists (
     select 1 from pg_publication_tables
@@ -178,6 +178,6 @@ begin
   ) then
     execute 'alter publication supabase_realtime add table public.chat_direct_messages';
   end if;
-end $;
+end $$;
 
 commit;
