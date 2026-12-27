@@ -50,11 +50,7 @@ drop policy if exists "Members send direct messages" on public.chat_direct_messa
 create policy "Members send direct messages" on public.chat_direct_messages
   for insert to authenticated
   with check ((select auth.uid()) = sender_id);
-drop policy if exists "Recipients mark direct messages read" on public.chat_direct_messages;
-create policy "Recipients mark direct messages read" on public.chat_direct_messages
-  for update to authenticated
-  using ((select auth.uid()) = recipient_id)
-  with check ((select auth.uid()) = recipient_id);
+
 
 -- Private notifications.
 create table if not exists public.chat_notifications (
@@ -152,9 +148,9 @@ create policy "Members send messages to active public rooms" on public.chat_mess
 revoke all on public.chat_profiles from anon;
 grant select, insert, update on public.chat_profiles to authenticated;
 revoke all on public.chat_direct_messages from anon;
-grant select, insert, update on public.chat_direct_messages to authenticated;
+grant select, insert on public.chat_direct_messages to authenticated;
 revoke all on public.chat_notifications from anon;
-grant select, update on public.chat_notifications to authenticated;
+grant select on public.chat_notifications to authenticated;
 revoke all on public.chat_wallets from anon;
 grant select on public.chat_wallets to authenticated;
 revoke all on public.chat_wallet_ledger from anon;
@@ -170,5 +166,18 @@ grant insert, update on public.chat_messages to authenticated;
 revoke insert, update, delete, truncate, references, trigger on public.chat_rooms from anon;
 grant select on public.chat_rooms to anon, authenticated;
 grant select, insert, update, delete on public.chat_rooms to authenticated;
+
+-- Realtime subscriptions for authenticated private conversations.
+do $
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'chat_direct_messages'
+  ) then
+    execute 'alter publication supabase_realtime add table public.chat_direct_messages';
+  end if;
+end $;
 
 commit;
