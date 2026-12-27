@@ -276,6 +276,10 @@
     await initChat();
     await initAdmin();
   }
+  dbx.auth.onAuthStateChange((event,session)=>{
+    if(session?.user&&!booted){me=session.user;setTimeout(init,0);}
+    if(!session){me=null;booted=false;}
+  });
   document.addEventListener("DOMContentLoaded",init);
   if(document.readyState!=="loading")init();
 })();
