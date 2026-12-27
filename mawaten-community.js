@@ -6,7 +6,7 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   let me = null, myProfile = null, currentRoom = null, mediaChannel = null, ytPlayer = null, ytApiReady = false, activeMediaRow = null, mediaHeartbeat = null;
   const style = document.createElement("style");
-  style.textContent = \`
+  style.textContent = `
     .mw-panel{background:#fff;border:1px solid #e4e9f0;border-radius:14px;padding:13px;margin:10px 0}
     .mw-stories{display:flex;gap:10px;overflow:auto;padding:8px 2px}
     .mw-story{min-width:76px;text-align:center;font-size:11px;border:0;background:transparent;color:#27364d}
@@ -28,7 +28,7 @@
     .mw-actions button{border:0;border-radius:8px;padding:7px 10px;background:#f3f5f8;font:inherit;font-size:11px}
     .mw-btn{border:0;border-radius:8px;padding:8px 11px;background:#d5ad59;color:#18243a;font-weight:800}
     @media(max-width:600px){.mw-player{aspect-ratio:16/9}.mw-story-form{align-items:stretch}}
-  \`;
+  `;
   document.head.appendChild(style);
   function panel(title, id) {
     const el=document.createElement("section");el.className="mw-panel";el.id=id;
@@ -80,7 +80,8 @@
       }});
       status.textContent=(row.title||"فيديو مشترك")+" · اضغط تشغيل داخل المشغل إذا منع المتصفح التشغيل التلقائي.";
     }
-    if(mediaHeartbeat)clearInterval(mediaHeartbeat);\n    async function savePlayback(playing) {
+    if(mediaHeartbeat)clearInterval(mediaHeartbeat);
+    async function savePlayback(playing) {
       if(!ytPlayer||!activeMediaRow||!canControl)return;
       let t=0;try{t=ytPlayer.getCurrentTime()||0}catch(_){}
       await dbx.from("chat_room_media_state").update({is_playing:playing,current_time_seconds:t,updated_by:me.id,updated_at:new Date().toISOString()}).eq("room_id",roomId);
