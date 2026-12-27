@@ -12,7 +12,7 @@ alter table public.chat_direct_messages
 alter table public.chat_profiles
   add column if not exists membership_weeks integer not null default 0,
   add column if not exists membership_tier text not null default 'عضو جديد',
-  add column if not exists vip_level integer not null default 0;
+  add column if not exists vip_level integer not null default 0,\n  add column if not exists membership_override boolean not null default false;
 
 create table if not exists public.chat_user_blocks (
   blocker_id uuid not null references auth.users(id) on delete cascade,
@@ -213,10 +213,10 @@ language plpgsql
 security definer
 set search_path=''
 as $$
-declare v_uid uuid := (select auth.uid()); v_created timestamptz; v_weeks integer; v_tier text; v_vip integer; v_level integer;
+declare v_uid uuid := (select auth.uid()); v_created timestamptz; v_weeks integer; v_tier text; v_vip integer; v_level integer; v_override boolean; v_existing_tier text;
 begin
   if v_uid is null or not (select private.is_permanent_chat_user()) then raise exception 'permanent_account_required'; end if;
-  select created_at into v_created from public.chat_profiles where user_id=v_uid;
+  select created_at,membership_override,membership_tier into v_created,v_override,v_existing_tier from public.chat_profiles where user_id=v_uid;
   if v_created is null then raise exception 'profile_not_found'; end if;
   v_weeks := greatest(0,floor(extract(epoch from (now()-v_created))/604800)::integer);
   v_tier := case when v_weeks>=8 then 'VIP 2' when v_weeks>=4 then 'VIP 1' when v_weeks>=3 then 'VIP' when v_weeks>=2 then 'المستوى الثاني' when v_weeks>=1 then 'المستوى الأول' else 'عضو جديد' end;
