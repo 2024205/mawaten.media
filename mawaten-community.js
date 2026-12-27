@@ -265,16 +265,22 @@
     });
     observer.observe(results,{childList:true,subtree:true});
   }
+  let booted=false,booting=false;
   async function init() {
-    const {data}=await dbx.auth.getSession();me=data.session?.user;if(!me)return;
-    const {data:p}=await dbx.from("chat_profiles").select("*").eq("user_id",me.id).maybeSingle();myProfile=p;
-    if(!me.is_anonymous)await dbx.rpc("refresh_my_chat_membership_tier");
-    const {data:refreshed}=await dbx.from("chat_profiles").select("level,membership_tier,vip_level").eq("user_id",me.id).maybeSingle();
-    const level=$("miniLevel");
-    if(level&&refreshed){const tag=document.createElement("small");tag.className="mw-mini-tag";tag.textContent=(refreshed.membership_tier||"عضو جديد")+(refreshed.vip_level>0?" · VIP "+refreshed.vip_level:"")+(refreshed.vip_level>=4?" ✨ دخول مميز":refreshed.vip_level>=2?" 🐎 دخول VIP":"");level.parentNode.appendChild(tag);}
-    if($("tab-feed"))await initStories();
-    await initChat();
-    await initAdmin();
+    if(booted||booting)return;
+    booting=true;
+    try {
+      const {data}=await dbx.auth.getSession();me=data.session?.user;if(!me)return;
+      const {data:p}=await dbx.from("chat_profiles").select("*").eq("user_id",me.id).maybeSingle();myProfile=p;
+      if(!me.is_anonymous)await dbx.rpc("refresh_my_chat_membership_tier");
+      const {data:refreshed}=await dbx.from("chat_profiles").select("level,membership_tier,vip_level").eq("user_id",me.id).maybeSingle();
+      const level=$("miniLevel");
+      if(level&&refreshed){const tag=document.createElement("small");tag.className="mw-mini-tag";tag.textContent=(refreshed.membership_tier||"عضو جديد")+(refreshed.vip_level>0?" · VIP "+refreshed.vip_level:"")+(refreshed.vip_level>=4?" ✨ دخول مميز":refreshed.vip_level>=2?" 🐎 دخول VIP":"");level.parentNode.appendChild(tag);}
+      if($("tab-feed"))await initStories();
+      await initChat();
+      await initAdmin();
+      booted=true;
+    } finally { booting=false; }
   }
   dbx.auth.onAuthStateChange((event,session)=>{
     if(session?.user&&!booted){me=session.user;setTimeout(init,0);}
