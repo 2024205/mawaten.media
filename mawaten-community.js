@@ -62,7 +62,7 @@
     if(!host||!roomId)return;
     host.innerHTML='<div class="mw-player" id="mwYoutubeFrame"><div style="color:white;display:grid;place-items:center;height:100%;font-size:13px">لا يوجد فيديو مشترك محدد حالياً</div></div><div class="mw-controls" id="mwYoutubeControls"></div><p id="mwYoutubeStatus" style="font-size:11px;color:#788397;margin:6px 0">الفيديو المختار يظهر لجميع الموجودين في الغرفة.</p>';
     const controls=$("mwYoutubeControls"), status=$("mwYoutubeStatus");
-    if(canControl) controls.innerHTML='<input id="mwYoutubeSearch" placeholder="ابحث عن فيديو في YouTube"><button class="mw-btn" id="mwYoutubeSearchBtn" type="button">بحث</button><input id="mwYoutubeUrl" placeholder="رابط الفيديو المختار (مؤقتاً)"><button class="mw-btn" id="mwYoutubeSet">عرض للجميع</button><button class="mw-btn" id="mwYoutubeStop" type="button">إيقاف المشاركة</button>';
+    if(canControl) controls.innerHTML='<input id="mwYoutubeUrl" type="url" inputmode="url" placeholder="الصق رابط فيديو YouTube هنا"><button class="mw-btn" id="mwYoutubeSet" type="button">عرض للجميع</button><button class="mw-btn" id="mwYoutubeStop" type="button">إيقاف المشاركة</button>';
     async function render(row) {
       activeMediaRow=row||null;
       const frame=$("mwYoutubeFrame");if(!frame)return;
@@ -91,7 +91,6 @@
     await render(row);
     if(canControl){
       mediaHeartbeat=setInterval(()=>{if(activeMediaRow?.is_playing)savePlayback(true);},8000);
-      $("mwYoutubeSearchBtn").onclick=()=>{const q=$("mwYoutubeSearch").value.trim();if(!q){status.textContent="اكتب اسم الفيديو الذي تريد البحث عنه.";return;}window.open("https://www.youtube.com/results?search_query="+encodeURIComponent(q),"_blank","noopener");status.textContent="اختر الفيديو من نتائج YouTube. البحث المدمج واختيار النتيجة مباشرة يحتاجان مفتاح YouTube Data API محفوظاً بأمان على الخادم."};
       $("mwYoutubeSet").onclick=async()=>{
         const id=getVideoId($("mwYoutubeUrl").value);if(!id){status.textContent="رابط YouTube غير صالح.";return;}
         const {error}=await dbx.from("chat_room_media_state").upsert({room_id:roomId,youtube_video_id:id,title:"فيديو مشترك",is_playing:false,current_time_seconds:0,updated_by:me.id,updated_at:new Date().toISOString()});
