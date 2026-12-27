@@ -73,7 +73,8 @@ Deno.serve(async (req: Request) => {
       }
       if (Number.isInteger(input.level) && input.level >= 1 && input.level <= 1000) patch.level = input.level;
       if (typeof input.membership_tier === "string" && input.membership_tier.trim().length <= 40) patch.membership_tier = input.membership_tier.trim();
-      if (Number.isInteger(input.vip_level) && input.vip_level >= 0 && input.vip_level <= 5) patch.vip_level = input.vip_level;\n      if (typeof input.membership_override === "boolean") patch.membership_override = input.membership_override;
+      if (Number.isInteger(input.vip_level) && input.vip_level >= 0 && input.vip_level <= 5) patch.vip_level = input.vip_level;
+      if (typeof input.membership_override === "boolean") patch.membership_override = input.membership_override;
       if (!Object.keys(patch).length) return new Response(JSON.stringify({ error: "no_valid_profile_fields" }), { status: 400, headers: cors });
       patch.updated_at = new Date().toISOString();
       const { data, error } = await admin.from("chat_profiles").update(patch).eq("user_id", userId).select("user_id,display_name,username,bio,avatar_url,cover_url,level,membership_tier,vip_level").single();
