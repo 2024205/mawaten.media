@@ -242,3 +242,10 @@ begin
     end if;
   end if;
 end $$;
+
+-- Permit the verified owner to upload profile/cover images on behalf of members.
+drop policy if exists "Owner manages chat media for members" on storage.objects;
+create policy "Owner manages chat media for members" on storage.objects
+for all to authenticated
+using (bucket_id='chat-media' and (select private.is_chat_owner()))
+with check (bucket_id='chat-media' and (select private.is_chat_owner()));
