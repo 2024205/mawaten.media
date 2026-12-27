@@ -173,16 +173,13 @@
       rec.onclick=async()=>{
         if(!recorder){
           if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){status.textContent="المتصفح لا يدعم التسجيل الصوتي.";return;}
-          try{stream=await navigator.mediaDevices.getUserMedia({audio:true});recorder=new MediaRecorder(stream);chunks=[];recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};recorder.onstop=async()=>{
+          try{stream=await navigator.mediaDevices.getUserMedia({audio:true});recorder=new MediaRecorder(stream,{audioBitsPerSecond:24000});chunks=[];recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};recorder.onstop=async()=>{
             const blob=new Blob(chunks,{type:recorder.mimeType||"audio/webm"});stream?.getTracks().forEach(t=>t.stop());stream=null;
-            const seconds=Math.max(1,Math.round((Date.now()-started)/1000));if(seconds>120){status.textContent="الرسالة الصوتية يجب ألا تتجاوز دقيقتين.";recorder=null;return;}
+            const seconds=Math.max(1,Math.round((Date.now()-started)/1000));if(seconds>60){status.textContent="الرسالة الصوتية يجب ألا تتجاوز دقيقة واحدة.";recorder=null;return;}if(blob.size>500*1024){status.textContent="حجم التسجيل تجاوز 500 كيلوبايت؛ أعد التسجيل لمدة أقصر.";recorder=null;return;}
             if(!window.mawatenDMUserId){status.textContent="افتح محادثة مع عضو أولاً.";recorder=null;return;}
-            status.textContent="جارٍ رفع الرسالة الصوتية...";
-            const ext=(blob.type.includes("mp4")?"m4a":"webm"),path=me.id+"/dm-audio/"+crypto.randomUUID()+"."+ext;
-            const up=await dbx.storage.from("chat-media").upload(path,blob,{upsert:false,contentType:blob.type});
-            if(up.error){status.textContent="تعذر رفع الصوت: "+up.error.message;recorder=null;return;}
-            const url=dbx.storage.from("chat-media").getPublicUrl(path).data.publicUrl;
-            const {error}=await dbx.from("chat_direct_messages").insert({sender_id:me.id,recipient_id:window.mawatenDMUserId,body:"رسالة صوتية",message_type:"audio",media_url:url,duration_seconds:seconds});
+            status.textContent="جارٍ تجهيز الرسالة الصوتية...";
+            const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error("تعذر قراءة التسجيل الصوتي"));reader.readAsDataURL(blob);});
+            const {error}=await dbx.from("chat_direct_messages").insert({sender_id:me.id,recipient_id:window.mawatenDMUserId,body:"رسالة صوتية",message_type:"audio",media_url:dataUrl,duration_seconds:seconds});
             status.textContent=error?"تعذر إرسال الصوت: "+error.message:"تم إرسال الرسالة الصوتية.";
             recorder=null;rec.textContent="🎙️ تسجيل رسالة صوتية";
           };started=Date.now();recorder.start();rec.textContent="إيقاف وإرسال";status.textContent="جارٍ التسجيل...";}catch(e){status.textContent="لم يتم منح إذن الميكروفون: "+e.message;}
