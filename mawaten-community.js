@@ -1,7 +1,7 @@
 (() => {
-  const URL = "https://sfomyyvfxyvzsbmecqob.supabase.co";
+  const SUPABASE_URL = "https://sfomyyvfxyvzsbmecqob.supabase.co";
   const KEY = "sb_publishable_Un8Xw6RLTCjrUM6hJjXGCg_GDvIwk21";
-  const dbx = window.supabase.createClient(URL, KEY);
+  const dbx = window.supabase.createClient(SUPABASE_URL, KEY);
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   let me = null, myProfile = null, currentRoom = null, mediaChannel = null, ytPlayer = null, ytApiReady = false, activeMediaRow = null;
@@ -187,7 +187,7 @@
       };
       const originalBubble=window.bubble;
       if(typeof originalBubble==="function"){
-        window.bubble=function(m,mine){const html=originalBubble.apply(this,arguments);if(m?.message_type==="audio"&&m.media_url)return html.replace("</div>",'<audio class="mw-audio-note" controls preload="metadata" src="'+esc(m.media_url)+'"></audio></div>');return html;};
+        window.bubble=function(m,mine){const html=originalBubble.apply(this,arguments);if(m?.message_type==="audio"&&m.media_url)return html.slice(0,html.lastIndexOf("</div>"))+'<audio class="mw-audio-note" controls preload="metadata" src="'+esc(m.media_url)+'"></audio>'+html.slice(html.lastIndexOf("</div>"));return html;};
       }
       const originalOpenDM=window.openDM;
       if(typeof originalOpenDM==="function"){
@@ -237,12 +237,13 @@
         const btn=item.querySelector("[data-recovery]");if(!btn||item.querySelector(".mw-admin-tools"))return;
         const id=btn.dataset.recovery;
         const tools=document.createElement("div");tools.className="mw-admin-tools";tools.style.cssText="border-top:1px solid #e4e9f0;margin-top:10px;padding-top:10px";
-        tools.innerHTML='<b>إدارة ملف العضو وصلاحياته</b><div class="mw-controls"><input data-field="display_name" placeholder="الاسم الظاهر"><input data-field="username" placeholder="اسم المستخدم"><input data-field="avatar_url" placeholder="رابط صورة الملف"><input data-field="cover_url" placeholder="رابط الغلاف"><input data-field="bio" placeholder="النبذة"><input data-field="level" type="number" min="1" max="1000" placeholder="المستوى"><input data-field="membership_tier" placeholder="الرتبة / VIP"><input data-field="vip_level" type="number" min="0" max="5" placeholder="VIP 0–5"></div><div class="mw-actions"><button data-admin-save>حفظ التعديلات</button><button data-admin-mute>كتم 10 دقائق</button><button data-admin-ban>حظر الحساب</button><button data-admin-unban>رفع الكتم/الحظر</button></div><small class="mw-admin-status" style="color:#788397"></small>';
+        tools.innerHTML='<b>إدارة ملف العضو وصلاحياته</b><div class="mw-controls"><input data-field="display_name" placeholder="الاسم الظاهر"><input data-field="username" placeholder="اسم المستخدم"><input data-field="avatar_url" placeholder="رابط صورة الملف"><input data-field="cover_url" placeholder="رابط الغلاف"><input data-field="bio" placeholder="النبذة"><label>رفع صورة <input data-file="avatar" type="file" accept="image/*"></label><label>رفع غلاف <input data-file="cover" type="file" accept="image/*"></label><input data-field="level" type="number" min="1" max="1000" placeholder="المستوى"><input data-field="membership_tier" placeholder="الرتبة / VIP"><input data-field="vip_level" type="number" min="0" max="5" placeholder="VIP 0–5"></div><div class="mw-actions"><button data-admin-save>حفظ التعديلات</button><button data-admin-mute>كتم 10 دقائق</button><button data-admin-ban>حظر الحساب</button><button data-admin-unban>رفع الكتم/الحظر</button></div><small class="mw-admin-status" style="color:#788397"></small>';
         item.appendChild(tools);
         const status=tools.querySelector(".mw-admin-status");
         const call=async(body)=>{status.textContent="جارٍ التنفيذ...";const {data,error}=await dbx.functions.invoke("manage-chat-accounts",{body});if(error||data?.error){status.textContent="تعذر التنفيذ: "+(data?.error||error?.message||"خطأ");return null;}status.textContent="تم تنفيذ العملية.";return data;};
         tools.querySelector("[data-admin-save]").onclick=async()=>{
           const p={};tools.querySelectorAll("[data-field]").forEach(input=>{if(input.value.trim()!==""){p[input.dataset.field]=["level","vip_level"].includes(input.dataset.field)?Number(input.value):input.value.trim();}});
+          for(const input of tools.querySelectorAll("[data-file]")){const file=input.files?.[0];if(!file)continue;if(file.size>5*1024*1024){status.textContent="حجم الصورة يجب ألا يتجاوز 5 ميغابايت.";return;}const ext=(file.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"")||"jpg";const path=id+"/admin-"+input.dataset.file+"-"+Date.now()+"."+ext;const up=await dbx.storage.from("chat-media").upload(path,file,{upsert:true,contentType:file.type||"image/jpeg"});if(up.error){status.textContent="تعذر رفع الصورة: "+up.error.message;return;}p[input.dataset.file==="avatar"?"avatar_url":"cover_url"]=dbx.storage.from("chat-media").getPublicUrl(path).data.publicUrl;}
           if(!Object.keys(p).length){status.textContent="أدخل حقلاً واحداً على الأقل.";return;}
           await call({action:"update_profile",user_id:id,profile:p});
         };
