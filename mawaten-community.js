@@ -66,8 +66,8 @@
     async function render(row) {
       activeMediaRow=row||null;
       const frame=$("mwYoutubeFrame");if(!frame)return;
-      if(!row){host.classList.add("hidden");frame.innerHTML='<div style="color:white;display:grid;place-items:center;height:100%;font-size:13px">لا يوجد فيديو مشترك محدد حالياً</div>';return;}
-      host.classList.remove("hidden");
+      if(!row){host.classList.add("hidden");host.dataset.mwVideoLoaded="0";frame.innerHTML='<div style="color:white;display:grid;place-items:center;height:100%;font-size:13px">لا يوجد فيديو مشترك محدد حالياً</div>';return;}
+      host.classList.remove("hidden");host.dataset.mwVideoLoaded="1";
       const videoId=row.youtube_video_id;
       frame.innerHTML='<div id="mwYoutubeTarget" style="width:100%;height:100%"></div>';
       await loadYTApi();
@@ -88,7 +88,8 @@
       await dbx.from("chat_room_media_state").update({is_playing:playing,current_time_seconds:t,updated_by:me.id,updated_at:new Date().toISOString()}).eq("room_id",roomId);
     }
     const {data:row}=await dbx.from("chat_room_media_state").select("*").eq("room_id",roomId).maybeSingle();
-    await render(row);
+    if(row){activeMediaRow=row;host.classList.add("hidden");status.textContent="يوجد فيديو مشترك. اضغط زر الفيديو في الغرفة لعرضه.";} else await render(null);
+    host.addEventListener("mw:show-video",()=>{if(activeMediaRow&&!host.dataset.mwVideoLoaded){host.dataset.mwVideoLoaded="1";render(activeMediaRow);}});
     if(canControl){
       mediaHeartbeat=setInterval(()=>{if(activeMediaRow?.is_playing)savePlayback(true);},8000);
       $("mwYoutubeSet").onclick=async()=>{
