@@ -35,7 +35,7 @@ create or replace function public.send_chat_gift_to_room_seat(
 )
 returns jsonb
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $function$
 declare
