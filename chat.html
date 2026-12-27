@@ -73,4 +73,76 @@ function fillProfile(){$("pDisplay").value=profile.display_name||"";$("pUsername
 $("profileForm").onsubmit=async e=>{e.preventDefault();let username=$("pUsername").value.trim().toLowerCase();if(!/^[a-z0-9_]{3,24}$/.test(username)){msg($("profileStatus"),"اسم المستخدم يجب أن يكون 3–24 حرفاً/رقماً أو _","err");return}let avatarUrl=$("pAvatar").value.trim()||null,coverUrl=$("pCover").value.trim()||null;for(const [inputId,kind] of [["pAvatarFile","avatar"],["pCoverFile","cover"]]){const file=$(inputId).files[0];if(file){if(file.size>4*1024*1024){msg($("profileStatus"),"حجم الصورة يجب ألا يتجاوز 4 ميغابايت.","err");return}const ext=(file.name.split(".").pop()||"jpg").toLowerCase().replace(/[^a-z0-9]/g,"")||"jpg";const path=user.id+"/"+kind+"-"+Date.now()+"."+ext;const up=await db.storage.from("chat-media").upload(path,file,{upsert:true,contentType:file.type||"image/jpeg"});if(up.error){msg($("profileStatus"),"تعذر رفع الصورة: "+up.error.message,"err");return}const url=db.storage.from("chat-media").getPublicUrl(path).data.publicUrl;if(kind==="avatar")avatarUrl=url;else coverUrl=url}}let patch={user_id:user.id,display_name:$("pDisplay").value.trim(),username,country:$("pCountry").value.trim(),avatar_url:avatarUrl,cover_url:coverUrl,bio:$("pBio").value.trim(),updated_at:new Date().toISOString()};let {data,error}=await db.from("chat_profiles").upsert(patch).select().single();if(error)msg($("profileStatus"),error.message,"err");else{profile=data;msg($("profileStatus"),"تم حفظ الملف الشخصي.","ok");$("pAvatarFile").value="";$("pCoverFile").value="";fillProfile()}};
 $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الزيارة؟ لن تستطيع استعادة حساب الزائر نفسه بعد الخروج."))return;$("adminLink").classList.add("hidden");if(roomSub)await db.removeChannel(roomSub);if(dmSub)await db.removeChannel(dmSub);if(presenceSub)await db.removeChannel(presenceSub);await db.auth.signOut();user=null;profile=null;$("app").classList.add("hidden");$("auth").classList.remove("hidden");$("logout").classList.add("hidden");$("socialLink").classList.remove("hidden")};
 (async()=>{if(new URLSearchParams(location.search).has("reset"))showRecovery();let {data}=await db.auth.getSession();if(data.session&&!new URLSearchParams(location.search).has("reset")){user=data.session.user;try{await loadProfile();await enter()}catch(e){msg($("authStatus"),e.message,"err")}}})();
+
+/* Room profile, seat and gift enhancements */
+(function(){
+  const style=document.createElement('style');
+  style.textContent='.seat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:10px;background:#f7f9fc;border-bottom:1px solid var(--line)}.seat{border:1px dashed #c9d2df;border-radius:10px;padding:8px;text-align:center;font-size:11px;min-height:66px;background:white}.seat.occupied{border-style:solid;border-color:#d5ad59;background:#fff9ec}.seat button{font-size:10px;padding:4px 7px;margin-top:4px}.gift-bar{padding:10px;border-top:1px solid var(--line);background:#fff}.gift-list{display:flex;gap:7px;overflow:auto;padding:7px 0}.gift-choice{min-width:82px;border:1px solid var(--line);border-radius:10px;padding:7px;background:#fff;text-align:center}.gift-choice b{display:block;font-size:19px}.gift-choice small{display:block;font-size:10px;color:var(--muted)}.profile-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:10px 0}';
+  document.head.appendChild(style);
+  const roomChat=$('roomChat');
+  if(roomChat && !$('roomVoiceSeats')) roomChat.querySelector('#roomPeople').insertAdjacentHTML('beforebegin','<div id="roomVoiceSeats" class="seat-grid"></div>');
+  if(roomChat && !$('roomGiftBar')) roomChat.querySelector('#roomSend').insertAdjacentHTML('beforebegin','<div id="roomGiftBar" class="gift-bar"><div style="display:flex;justify-content:space-between;align-items:center"><b>🎁 هدايا مقاعد الضيافة</b><small>رصيدك: <b id="roomCoinBalance">0</b> Coins</small></div><div id="giftTargetLabel" class="muted">اختر عضواً جالساً على مقعد أولاً.</div><div id="roomGiftList" class="gift-list"></div><p id="roomGiftStatus" class="status"></p></div>');
+  let targetSeatUser=null,seatChannel=null;
+  const oldOpenRoom=openRoom;
+  openRoom=async function(r){if(seatChannel)await db.removeChannel(seatChannel);await oldOpenRoom(r);await refreshSeatUI();await refreshRoomGifts();seatChannel=db.channel('seat-watch-'+r.id).on('postgres_changes',{event:'*',schema:'public',table:'chat_room_voice_seats',filter:'room_id=eq.'+r.id},()=>refreshSeatUI()).subscribe();};
+  const oldBack=$('back').onclick;
+  $('back').onclick=async function(){if(seatChannel){await db.removeChannel(seatChannel);seatChannel=null;}targetSeatUser=null;return oldBack?.()};
+  async function refreshSeatUI(){
+    if(!roomId)return;
+    const {data:seats,error}=await db.from('chat_room_voice_seats').select('seat_number,user_id').eq('room_id',roomId).order('seat_number');
+    if(error){$('roomVoiceSeats').innerHTML='<div class="muted">مقاعد الضيافة غير متاحة حالياً.</div>';return;}
+    const ids=(seats||[]).map(s=>s.user_id);
+    if(ids.length){const {data:ps}=await db.from('chat_profiles').select('user_id,display_name,avatar_url,public_id').in('user_id',ids);(ps||[]).forEach(p=>profileCache[p.user_id]=p);}
+    const bySeat=new Map((seats||[]).map(s=>[s.seat_number,s]));
+    $('roomVoiceSeats').innerHTML=Array.from({length:9},(_,i)=>{const n=i+1,s=bySeat.get(n),p=s?(profileCache[s.user_id]||{}):null;return '<div class="seat '+(s?'occupied':'')+'">'+(s?'<button type="button" class="switch" data-seat-profile="'+s.user_id+'">'+esc(p.display_name||'عضو')+'</button><small>مقعد '+n+'</small><br><button type="button" class="btn" data-gift-target="'+s.user_id+'">إهداء</button>'+(s.user_id===user.id?'<button type="button" class="switch" data-seat-leave>مغادرة</button>':''):'<small>مقعد '+n+' فارغ</small>'+(user&&!user.is_anonymous?'<br><button type="button" class="btn" data-seat-take="'+n+'">اجلس</button>':''))+'</div>';}).join('');
+    $('roomVoiceSeats').querySelectorAll('[data-seat-profile]').forEach(b=>b.onclick=()=>openMemberProfile(b.dataset.seatProfile));
+    $('roomVoiceSeats').querySelectorAll('[data-gift-target]').forEach(b=>b.onclick=()=>{targetSeatUser=b.dataset.giftTarget;const p=profileCache[targetSeatUser]||{};$('giftTargetLabel').textContent='المستلم المحدد: '+(p.display_name||'عضو')+' · '+(p.public_id||'');});
+    $('roomVoiceSeats').querySelectorAll('[data-seat-take]').forEach(b=>b.onclick=async()=>{const {error}=await db.from('chat_room_voice_seats').insert({room_id:roomId,user_id:user.id,seat_number:Number(b.dataset.seatTake)});if(error)alert('المقعد غير متاح: '+error.message);await refreshSeatUI();});
+    $('roomVoiceSeats').querySelector('[data-seat-leave]')?.addEventListener('click',async()=>{await db.from('chat_room_voice_seats').delete().eq('room_id',roomId).eq('user_id',user.id);await refreshSeatUI();});
+  }
+  async function refreshRoomGifts(){
+    if(!user||user.is_anonymous)return;
+    const [{data:w},{data:g}]=await Promise.all([db.from('chat_wallets').select('coins').eq('user_id',user.id).maybeSingle(),db.from('chat_gifts').select('id,name,emoji,coin_cost').eq('is_active',true).order('sort_order')]);
+    $('roomCoinBalance').textContent=w?.coins??0;
+    $('roomGiftList').innerHTML=(g||[]).map(x=>'<button type="button" class="gift-choice" data-room-gift="'+x.id+'"><b>'+esc(x.emoji)+'</b>'+esc(x.name)+'<small>'+x.coin_cost+' Coins</small></button>').join('')||'<span class="muted">لا توجد هدايا متاحة.</span>';
+    $('roomGiftList').querySelectorAll('[data-room-gift]').forEach(b=>b.onclick=()=>sendRoomGift(b.dataset.roomGift));
+  }
+  async function sendRoomGift(giftId){
+    if(!targetSeatUser){$('roomGiftStatus').textContent='اختر المستلم من أحد المقاعد أولاً.';return;}
+    const p=profileCache[targetSeatUser];if(!p?.public_id){$('roomGiftStatus').textContent='تعذر تحديد رقم عضوية المستلم.';return;}
+    const {error}=await db.rpc('send_chat_gift_to_room_seat',{p_recipient_public_id:p.public_id,p_gift_id:giftId,p_quantity:1,p_room_id:roomId});
+    $('roomGiftStatus').textContent=error?'تعذر إرسال الهدية: '+error.message:'تم إرسال الهدية وإضافة قيمتها إلى محفظة المستلم.';
+    if(!error){await refreshRoomGifts();await loadWallet();}
+  }
+  const oldRenderPeople=renderRoomPeople;
+  renderRoomPeople=async function(){
+    const state=presenceSub?.presenceState?.()||{},ids=[...new Set(Object.values(state).flat().map(x=>x?.user_id).filter(Boolean))];
+    const {data:people}=ids.length?await db.from('chat_profiles').select('user_id,display_name,avatar_url,public_id').in('user_id',ids):{data:[]};
+    (people||[]).forEach(p=>profileCache[p.user_id]=p);
+    const html=(people||[]).map(p=>'<button type="button" class="person-chip" data-room-profile="'+p.user_id+'"><span class="person-face">'+(p.avatar_url?'<img src="'+esc(p.avatar_url)+'" style="width:28px;height:28px">':esc((p.display_name||'م').slice(0,1)))+'</span><span>'+esc(p.display_name||'عضو')+'<small>'+esc(p.public_id||'')+'</small></span></button>').join('');
+    $('roomPeople').innerHTML='<div style="min-width:100%"><b style="font-size:11px">أعضاء الغرفة المتصلون ('+(people||[]).length+')</b><div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:7px">'+(html||'<span class="muted">لا يوجد أعضاء متصلون حالياً.</span>')+'</div></div>';
+    $('roomPeople').querySelectorAll('[data-room-profile]').forEach(b=>b.onclick=()=>openMemberProfile(b.dataset.roomProfile));
+    await refreshSeatUI();
+  };
+  const oldProfile=openMemberProfile;
+  openMemberProfile=async function(id){
+    await oldProfile(id);
+    if($('memberModal').classList.contains('hidden'))return;
+    const {data:follow}=await db.from('chat_follows').select('follower_id').eq('follower_id',user.id).eq('followed_id',id).maybeSingle();
+    const {data:staff}=await db.from('admins').select('role').eq('user_id',user.id).maybeSingle();
+    const {data:seat}=roomId?await db.from('chat_room_voice_seats').select('seat_number').eq('room_id',roomId).eq('user_id',id).maybeSingle():{data:null};
+    const actions=document.createElement('div');actions.className='profile-actions';
+    if(follow && id!==user.id){const dm=document.createElement('button');dm.className='btn dark';dm.textContent='مراسلة خاصة';dm.onclick=()=>{ $('memberModal').classList.add('hidden');openDM(id,'العضو');};actions.appendChild(dm);}
+    if(seat){const note=document.createElement('div');note.className='note';note.textContent='🪑 جالس على مقعد الضيافة رقم '+seat.seat_number;actions.appendChild(note);}
+    if(['owner','admin'].includes(staff?.role)&&id!==user.id&&roomId){
+      for(const [label,action,mins] of [['كتم 10 دقائق','mute',10],['إخراج 5 دقائق','kick',5],['حظر دائم','ban',null]]){
+        const b=document.createElement('button');b.className='btn';b.textContent=label;b.onclick=async()=>{const {error}=await db.from('chat_room_moderation').insert({room_id:roomId,user_id:id,action,expires_at:mins?new Date(Date.now()+mins*60000).toISOString():null,reason:'إجراء إشرافي من داخل الغرفة',created_by:user.id});alert(error?'تعذر تنفيذ الإجراء: '+error.message:'تم تنفيذ الإجراء.');};actions.appendChild(b);
+      }
+      const lift=document.createElement('button');lift.className='btn';lift.textContent='رفع الحظر أو الكتم';lift.onclick=async()=>{const {error}=await db.from('chat_room_moderation').delete().eq('room_id',roomId).eq('user_id',id);alert(error?'تعذر رفع التقييد: '+error.message:'تم رفع التقييد.');};actions.appendChild(lift);
+    }
+    if(actions.children.length)$('memberCard').appendChild(actions);
+  };
+  const oldLoadWallet=loadWallet;
+  loadWallet=async function(){await oldLoadWallet();if($('roomCoinBalance')){const {data:w}=await db.from('chat_wallets').select('coins').eq('user_id',user.id).maybeSingle();$('roomCoinBalance').textContent=w?.coins??0;}};
+})();
 </script></body></html>
