@@ -341,8 +341,12 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
     if(!roomId)return;
     voiceChannel=db.channel('mawaten-voice-'+roomId,{config:{broadcast:{self:false}}});
     voiceChannel.on('broadcast',{event:'voice-signal'},async({payload})=>{
-      if(!payload||payload.to!==user?.id||payload.from===user?.id)return;
+      if(!payload||payload.from===user?.id||(payload.to&&payload.to!==user?.id))return;
       const from=payload.from;
+      if(payload.kind==='who-is-live'){
+        if(localStream&&payload.from)sendVoice('voice-signal',{kind:'state',from:user.id,to:payload.from,active:true});
+        return;
+      }
       if(payload.kind==='state'){
         voiceState.set(from,{...(voiceState.get(from)||{}),active:!!payload.active});
         refreshVoiceBadges();
@@ -452,7 +456,7 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
     const status=document.createElement('div');status.id='voiceRoomStatus';status.textContent='غرفة صوتية مباشرة — اجلس على مقعد ثم شغّل المايك.';
     $('roomVoiceSeats')?.insertAdjacentElement('afterend',status);
     await ensureVoiceChannel();
-    sendVoice('voice-signal',{kind:'state',from:user.id,active:false});
+    sendVoice('voice-signal',{kind:'who-is-live',from:user.id});
     refreshVoiceBadges();
   };
   const backVoice=$('back')?.onclick;
