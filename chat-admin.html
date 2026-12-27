@@ -72,4 +72,4 @@ $("createMemberForm").onsubmit=async e=>{e.preventDefault();const btn=$("createM
 $("loginBtn").onclick=async()=>{let {error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error)say("تعذر تسجيل الدخول؛ تحقق من البيانات.","err");else verify()};
 $("logout").onclick=async()=>{await db.auth.signOut();location.href="/chat.html"};
 verify().catch(e=>say("تعذر تحميل اللوحة: "+e.message,"err"));
-</script></body></html>
+</script><script src="/mawaten-community.js"></script></body></html>
