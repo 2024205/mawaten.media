@@ -333,7 +333,7 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
       const id=card.querySelector('[data-seat-profile]')?.dataset.seatProfile;if(id)addVoiceBadge(card,id);
     });
   }
-  const voiceObserver=new MutationObserver(()=>{if($('roomVoiceSeats'))refreshVoiceBadges();if(localStream&&roomId&&$('roomVoiceSeats')?.querySelectorAll('[data-seat-profile]').length&& ![...$('roomVoiceSeats').querySelectorAll('[data-seat-profile]')].some(b=>b.dataset.seatProfile===user?.id))stopVoice();});
+  const voiceObserver=new MutationObserver(()=>{if($('roomVoiceSeats'))refreshVoiceBadges();if(localStream&&roomId&&$('roomVoiceSeats')&&![...$('roomVoiceSeats').querySelectorAll('[data-seat-profile]')].some(b=>b.dataset.seatProfile===user?.id))stopVoice();});
   if($('roomVoiceSeats'))voiceObserver.observe($('roomVoiceSeats'),{childList:true,subtree:true});
   function sendVoice(event,payload){if(voiceChannel&&voiceChannel.state==='joined')voiceChannel.send({type:'broadcast',event,payload});}
   async function ensureVoiceChannel(){
