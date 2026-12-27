@@ -261,6 +261,7 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
   openMemberProfile=async function(id){
     await oldProfileOpen(id);
     if($('memberModal').classList.contains('hidden')||id===user?.id||user?.is_anonymous)return;
+    const {data:profileRow}=await db.from('chat_profiles').select('user_id,display_name,avatar_url,public_id').eq('user_id',id).maybeSingle();if(profileRow)profileCache[id]=profileRow;
     let actions=$('memberCard').querySelector('.profile-actions');
     if(!actions){actions=document.createElement('div');actions.className='profile-actions';$('memberCard').appendChild(actions);}
     if(!actions.querySelector('.profile-gift-btn')){
