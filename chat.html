@@ -13,6 +13,13 @@
 .mw-live-room #roomVoiceSeats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 8px;background:#0b1321;overflow:auto;align-content:start}
 .mw-live-room .seat{min-width:0;min-height:102px;border:1px solid #263750;border-radius:15px;background:linear-gradient(160deg,#182941,#111d30);padding:7px 4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;box-shadow:none;position:relative}
 .mw-live-room .seat.occupied{border-color:#8c713e;background:linear-gradient(160deg,#263550,#16243a)}
+.mw-live-room .seat.vip-1{border-color:#6ebc9c;box-shadow:0 0 0 1px #6ebc9c44}
+.mw-live-room .seat.vip-2{border-color:#6c9ee8;box-shadow:0 0 8px #6c9ee855}
+.mw-live-room .seat.vip-3{border-color:#b58af1;box-shadow:0 0 10px #b58af166}
+.mw-live-room .seat.vip-4{border-color:#f2c96d;box-shadow:0 0 14px #f2c96d88}
+.mw-live-room .seat.seat-entering{animation:mwSeatEnter 1.1s ease-out}
+@keyframes mwSeatEnter{0%{transform:scale(.78);opacity:.35;filter:brightness(1.8)}65%{transform:scale(1.05)}100%{transform:scale(1);opacity:1;filter:none}}
+.mw-live-room .seat-rank{font-size:8px;color:#e8c978!important;font-weight:800}
 .mw-live-room .seat-profile{display:flex;flex-direction:column;align-items:center;gap:3px;border:0;background:none;color:#fff;padding:0;max-width:100%;min-width:0}
 .mw-live-room .seat-avatar{width:46px;height:46px;border-radius:50%;border:2px solid #d5ad59;background:#283a54;display:grid;place-items:center;overflow:hidden;font-weight:900;font-size:17px}
 .mw-live-room .seat-avatar img{width:100%;height:100%;object-fit:cover}
@@ -122,9 +129,10 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
     const {data:seats,error}=await db.from('chat_room_voice_seats').select('seat_number,user_id').eq('room_id',roomId).order('seat_number');
     if(error){$('roomVoiceSeats').innerHTML='<div class="muted">مقاعد الضيافة غير متاحة حالياً.</div>';return;}
     const ids=(seats||[]).map(s=>s.user_id);
-    if(ids.length){const {data:ps}=await db.from('chat_profiles').select('user_id,display_name,avatar_url,public_id').in('user_id',ids);(ps||[]).forEach(p=>profileCache[p.user_id]=p);}
+    if(ids.length){const {data:ps}=await db.from('chat_profiles').select('user_id,display_name,avatar_url,public_id,level,membership_tier,vip_level').in('user_id',ids);(ps||[]).forEach(p=>profileCache[p.user_id]=p);}
     const bySeat=new Map((seats||[]).map(s=>[s.seat_number,s]));
-    $('roomVoiceSeats').innerHTML=Array.from({length:9},(_,i)=>{const n=i+1,s=bySeat.get(n),p=s?(profileCache[s.user_id]||{}):null;return '<div class="seat '+(s?'occupied':'')+'">'+(s?'<button type="button" class="seat-profile" data-seat-profile="'+s.user_id+'"><span class="seat-avatar">'+(p.avatar_url?'<img src="'+esc(p.avatar_url)+'" alt="">':esc((p.display_name||'م').slice(0,1)))+'</span><b>'+esc(p.display_name||'عضو')+'</b></button><small>مقعد '+n+'</small><button type="button" class="btn" data-gift-target="'+s.user_id+'">🎁</button>'+(s.user_id===user.id?'<button type="button" class="switch" data-seat-leave>مغادرة</button>':''):'<span class="seat-avatar">＋</span><small>مقعد '+n+' فارغ</small>'+(user&&!user.is_anonymous?'<button type="button" class="btn" data-seat-take="'+n+'">اصعد</button>':''))+'</div>';}).join('');
+    const previousSeatIds=new Set([...$('roomVoiceSeats').querySelectorAll('.seat.occupied [data-seat-profile]')].map(b=>b.dataset.seatProfile));
+    $('roomVoiceSeats').innerHTML=Array.from({length:9},(_,i)=>{const n=i+1,s=bySeat.get(n),p=s?(profileCache[s.user_id]||{}):null,vip=Math.min(4,Math.max(0,Number(p?.vip_level||0)));return '<div class="seat '+(s?'occupied ':'')+(s?'vip-'+vip+' ':'')+(s&&!previousSeatIds.has(s.user_id)?'seat-entering':'')+'">'+(s?'<button type="button" class="seat-profile" data-seat-profile="'+s.user_id+'"><span class="seat-avatar">'+(p.avatar_url?'<img src="'+esc(p.avatar_url)+'" alt="">':esc((p.display_name||'م').slice(0,1)))+'</span><b>'+esc(p.display_name||'عضو')+'</b></button><small>مقعد '+n+' · مستوى '+esc(p.level||1)+'</small>'+(p.membership_tier?'<small class="seat-rank">'+esc(p.membership_tier)+'</small>':'')+'<button type="button" class="btn" data-gift-target="'+s.user_id+'">🎁</button>'+(s.user_id===user.id?'<button type="button" class="switch" data-seat-leave>مغادرة</button>':''):'<span class="seat-avatar">＋</span><small>مقعد '+n+' فارغ</small>'+(user&&!user.is_anonymous?'<button type="button" class="btn" data-seat-take="'+n+'">اصعد</button>':''))+'</div>';}).join('');
     $('roomVoiceSeats').querySelectorAll('[data-seat-profile]').forEach(b=>b.onclick=()=>openMemberProfile(b.dataset.seatProfile));
     $('roomVoiceSeats').querySelectorAll('[data-gift-target]').forEach(b=>b.onclick=()=>{targetSeatUser=b.dataset.giftTarget;const p=profileCache[targetSeatUser]||{};$('giftTargetLabel').textContent='المستلم المحدد: '+(p.display_name||'عضو')+' · '+(p.public_id||'');});
     $('roomVoiceSeats').querySelectorAll('[data-seat-take]').forEach(b=>b.onclick=async()=>{const {error}=await db.from('chat_room_voice_seats').insert({room_id:roomId,user_id:user.id,seat_number:Number(b.dataset.seatTake)});if(error)alert('المقعد غير متاح: '+error.message);await refreshSeatUI();});
