@@ -212,10 +212,36 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
   if(roomChat && !$('roomVoiceSeats')) roomChat.querySelector('#roomPeople').insertAdjacentHTML('beforebegin','<div id="roomVoiceSeats" class="seat-grid"></div>');
   if(roomChat && !$('roomGiftBar')) roomChat.querySelector('#roomSend').insertAdjacentHTML('beforebegin','<div id="roomGiftBar" class="gift-bar"><div style="display:flex;justify-content:space-between;align-items:center"><b>🎁 هدايا مقاعد الضيافة</b><small>رصيدك: <b id="roomCoinBalance">0</b> Coins</small></div><div id="giftTargetLabel" class="muted">اختر عضواً جالساً على مقعد أولاً.</div><div id="roomGiftList" class="gift-list"></div><p id="roomGiftStatus" class="status"></p></div>');
   let targetSeatUser=null,seatChannel=null;
+  async function releaseMyRoomSeat(targetRoomId=roomId){
+    if(!user?.id||!targetRoomId)return {error:null};
+    const result=await db.from('chat_room_voice_seats').delete().eq('room_id',targetRoomId).eq('user_id',user.id);
+    if(result.error)console.warn('تعذر تحرير مقعد العضو عند مغادرة الغرفة:',result.error.message);
+    return result;
+  }
   const oldOpenRoom=openRoom;
-  openRoom=async function(r){if(seatChannel)await db.removeChannel(seatChannel);await oldOpenRoom(r);await refreshSeatUI();await refreshRoomGifts();seatChannel=db.channel('seat-watch-'+r.id).on('postgres_changes',{event:'*',schema:'public',table:'chat_room_voice_seats',filter:'room_id=eq.'+r.id},()=>refreshSeatUI()).subscribe();};
+  openRoom=async function(r){
+    const previousRoomId=roomId;
+    if(previousRoomId&&previousRoomId!==r.id)await releaseMyRoomSeat(previousRoomId);
+    // Clear any seat left behind by an interrupted/previous session before entering.
+    const stale=await db.from('chat_room_voice_seats').delete().eq('user_id',user.id);
+    if(stale.error)console.warn('تعذر تنظيف المقاعد القديمة:',stale.error.message);
+    if(seatChannel)await db.removeChannel(seatChannel);
+    await oldOpenRoom(r);await refreshSeatUI();await refreshRoomGifts();
+    seatChannel=db.channel('seat-watch-'+r.id).on('postgres_changes',{event:'*',schema:'public',table:'chat_room_voice_seats',filter:'room_id=eq.'+r.id},()=>refreshSeatUI()).subscribe();
+  };
   const oldBack=$('back').onclick;
-  $('back').onclick=async function(){if(seatChannel){await db.removeChannel(seatChannel);seatChannel=null;}targetSeatUser=null;return oldBack?.()};
+  $('back').onclick=async function(){
+    const leavingRoomId=roomId;
+    await releaseMyRoomSeat(leavingRoomId);
+    if(seatChannel){await db.removeChannel(seatChannel);seatChannel=null;}
+    targetSeatUser=null;return oldBack?.();
+  };
+  const oldSeatLogout=$('logout')?.onclick;
+  if($('logout'))$('logout').onclick=async function(){
+    await releaseMyRoomSeat(roomId);
+    if(seatChannel){await db.removeChannel(seatChannel);seatChannel=null;}
+    targetSeatUser=null;return oldSeatLogout?.();
+  };
   async function refreshSeatUI(){
     if(!roomId)return;
     const {data:seats,error}=await db.from('chat_room_voice_seats').select('seat_number,user_id').eq('room_id',roomId).order('seat_number');
