@@ -148,4 +148,152 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
   const oldLoadWallet=loadWallet;
   loadWallet=async function(){await oldLoadWallet();if($('roomCoinBalance')){const {data:w}=await db.from('chat_wallets').select('coins').eq('user_id',user.id).maybeSingle();$('roomCoinBalance').textContent=w?.coins??0;}};
 })();
+
+/* Live gift drawer, room-wide gift effects and profile gifting */
+(function(){
+  const css=document.createElement('style');
+  css.textContent=`
+    #roomChat{position:relative}
+    #roomSend{display:flex;flex-wrap:wrap;align-items:center}
+    #roomText{flex:1 1 170px;min-width:100px}
+    #roomGiftBar{display:none;flex:1 0 100%;order:5;border:1px solid #eadfca;border-radius:12px;background:#fffaf0;margin:4px 0 2px;padding:10px}
+    #roomGiftBar.open{display:block}
+    #roomGiftBar .gift-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));max-height:190px;overflow:auto}
+    #roomGiftBar .gift-choice{min-width:0;cursor:pointer;transition:transform .15s,border-color .15s}
+    #roomGiftBar .gift-choice:not(:disabled):active{transform:scale(.94)}
+    #roomGiftBar .gift-choice:disabled{opacity:.35;cursor:not-allowed}
+    .gift-toggle{background:#fff4d9;border:1px solid #e5c77f;color:#76551b;border-radius:10px;padding:9px 12px;font-weight:900}
+    .gift-sound-toggle{border:1px solid #dfd4bd;background:#fff;border-radius:8px;padding:5px 8px;font-size:11px}
+    #giftStage{position:absolute;inset:0;z-index:30;pointer-events:none;overflow:hidden}
+    .gift-flight{position:absolute;display:flex;flex-direction:column;align-items:center;gap:3px;transform:translate(-50%,-50%);animation:mawGiftRise 2.8s ease-out forwards;text-shadow:0 2px 8px #18243a55}
+    .gift-flight .gift-emoji{line-height:1;filter:drop-shadow(0 5px 10px #17243a44)}
+    .gift-flight .gift-label{background:#14233df0;color:#fff;border:1px solid #d5ad59;border-radius:30px;padding:4px 9px;font-size:11px;white-space:nowrap}
+    .gift-flight.small .gift-emoji{font-size:28px}
+    .gift-flight.medium .gift-emoji{font-size:54px}
+    .gift-flight.epic .gift-emoji{font-size:92px;animation:mawGiftPulse .65s ease-in-out infinite alternate}
+    .gift-flight.rocket .gift-emoji{animation:mawRocket 2.5s cubic-bezier(.2,.8,.3,1) forwards}
+    .gift-announcement{margin:9px auto;padding:8px 12px;width:max-content;max-width:95%;border:1px solid #e7cf96;border-radius:30px;background:linear-gradient(100deg,#fff8e7,#fff);color:#76551b;font-size:12px;text-align:center;animation:mawGiftFade .35s ease-out}
+    .seat-avatar{display:grid;place-items:center;width:42px;height:42px;margin:0 auto 3px;border-radius:50%;overflow:hidden;border:2px solid #d5ad59;background:#f2e7ce;font-size:18px;font-weight:900}
+    .seat-avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+    .seat-coins{display:block;color:#9b7227;font-size:10px;font-weight:900;margin-top:3px}
+    .seat.occupied{position:relative}
+    .profile-actions .profile-gift-btn{background:#fff2d7;color:#76551b;border:1px solid #e5c77f}
+    @keyframes mawGiftRise{0%{opacity:0;transform:translate(-50%,12px) scale(.45)}12%{opacity:1;transform:translate(-50%,0) scale(1)}65%{opacity:1}100%{opacity:0;transform:translate(-50%,-155px) scale(.82)}}
+    @keyframes mawGiftPulse{from{transform:scale(.92) rotate(-4deg)}to{transform:scale(1.12) rotate(4deg)}}
+    @keyframes mawRocket{0%{transform:translateY(80px) scale(.5) rotate(-20deg);opacity:0}15%{opacity:1}100%{transform:translateY(-190px) scale(1.2) rotate(18deg);opacity:0}}
+    @keyframes mawGiftFade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+    @media(max-width:520px){.gift-flight.epic .gift-emoji{font-size:72px}.gift-flight .gift-label{font-size:10px}.gift-toggle{padding:8px 10px}}
+  `;
+  document.head.appendChild(css);
+  const form=$('roomSend'),bar=$('roomGiftBar');
+  if(form&&bar){
+    const send=form.querySelector('button');
+    bar.classList.remove('open');
+    if(send)form.insertBefore(bar,send);
+    const toggle=document.createElement('button');toggle.type='button';toggle.className='gift-toggle';toggle.id='giftDrawerToggle';toggle.textContent='🎁 الهدايا';
+    if(send)form.insertBefore(toggle,send);
+    toggle.addEventListener('click',()=>{bar.classList.toggle('open');if(bar.classList.contains('open'))refreshRoomGifts();});
+    const sound=document.createElement('button');sound.type='button';sound.className='gift-sound-toggle';sound.id='giftSoundToggle';sound.textContent='🔇 الصوت مغلق';
+    const header=bar.querySelector('div');
+    if(header)header.appendChild(sound);
+    soundEnabled=false;
+    sound.addEventListener('click',()=>{soundEnabled=!soundEnabled;sound.textContent=soundEnabled?'🔊 الصوت يعمل':'🔇 الصوت مغلق';if(soundEnabled)playGiftSound();});
+  }
+  if(!$('giftStage')){const stage=document.createElement('div');stage.id='giftStage';$('roomChat')?.appendChild(stage);}
+  let soundEnabled=false,giftRealtime=null,lastGiftIds=new Set(),audioCtx=null;
+  function playGiftSound(){
+    if(!soundEnabled)return;
+    try{
+      const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
+      audioCtx=audioCtx||new Ctx();if(audioCtx.state==='suspended')audioCtx.resume();
+      const now=audioCtx.currentTime;
+      [660,880,1100].forEach((freq,i)=>{const osc=audioCtx.createOscillator(),gain=audioCtx.createGain();osc.type='sine';osc.frequency.value=freq;gain.gain.setValueAtTime(.0001,now+i*.09);gain.gain.exponentialRampToValueAtTime(.12,now+i*.09+.025);gain.gain.exponentialRampToValueAtTime(.0001,now+i*.09+.18);osc.connect(gain);gain.connect(audioCtx.destination);osc.start(now+i*.09);osc.stop(now+i*.09+.2);});
+    }catch(e){}
+  }
+  function showGiftEffect(ev){
+    if(!ev||lastGiftIds.has(ev.id))return;lastGiftIds.add(ev.id);if(lastGiftIds.size>100)lastGiftIds.delete(lastGiftIds.values().next().value);
+    const stage=$('giftStage'),seatBtn=document.querySelector('[data-seat-profile="'+ev.recipient_id+'"]')||document.querySelector('[data-gift-target="'+ev.recipient_id+'"]');
+    const roomRect=$('roomChat').getBoundingClientRect(),rect=seatBtn?.getBoundingClientRect();
+    const x=rect?rect.left+rect.width/2-roomRect.left:roomRect.width/2;
+    const y=rect?rect.top-roomRect.top+10:roomRect.height*.52;
+    const cost=Number(ev.total_coins||ev.coin_cost||0),emoji=ev.gift_emoji||'🎁';
+    const size=cost>=1000?'epic':cost>=100?'medium':'small';
+    const rocket=String(ev.gift_name||'').includes('صاروخ')||emoji.includes('🚀');
+    const el=document.createElement('div');el.className='gift-flight '+size+(rocket?' rocket':'');
+    el.style.left=Math.max(38,Math.min(roomRect.width-38,x))+'px';el.style.top=Math.max(80,y)+'px';
+    el.innerHTML='<span class="gift-emoji">'+esc(emoji)+'</span><span class="gift-label">'+esc(ev.gift_name||'هدية')+' · '+cost.toLocaleString('en-US')+' Coins</span>';
+    stage.appendChild(el);setTimeout(()=>el.remove(),3000);playGiftSound();
+    const sender=profileCache[ev.sender_id]?.display_name||'عضو',recipient=profileCache[ev.recipient_id]?.display_name||'عضو';
+    const notice=document.createElement('div');notice.className='gift-announcement';notice.textContent='🎁 '+sender+' أرسل '+(ev.quantity>1?'×'+ev.quantity+' ':'')+ev.gift_name+' إلى '+recipient+' · '+cost.toLocaleString('en-US')+' Coins';
+    $('roomMsgs')?.appendChild(notice);if($('roomMsgs'))$('roomMsgs').scrollTop=$('roomMsgs').scrollHeight;
+    refreshRoomGifts();loadWallet();
+  }
+  async function loadGiftProfiles(events){
+    const ids=[...new Set(events.flatMap(e=>[e.sender_id,e.recipient_id]))].filter(Boolean);
+    if(!ids.length)return;
+    const {data}=await db.from('chat_profiles').select('user_id,display_name,avatar_url,public_id').in('user_id',ids);
+    (data||[]).forEach(p=>profileCache[p.user_id]=p);
+  }
+  const previousOpen=openRoom;
+  openRoom=async function(r){
+    if(giftRealtime){await db.removeChannel(giftRealtime);giftRealtime=null;}
+    await previousOpen(r);
+    const {data:recent}=await db.from('chat_room_gift_events').select('*').eq('room_id',r.id).order('created_at',{ascending:false}).limit(12);
+    if(recent?.length){await loadGiftProfiles(recent);recent.reverse().forEach(showGiftEffect);}
+    giftRealtime=db.channel('room-gifts-'+r.id).on('postgres_changes',{event:'INSERT',schema:'public',table:'chat_room_gift_events',filter:'room_id=eq.'+r.id},async payload=>{await loadGiftProfiles([payload.new]);showGiftEffect(payload.new);}).subscribe();
+  };
+  const oldBackHandler=$('back')?.onclick;
+  if($('back'))$('back').onclick=async function(){if(giftRealtime){await db.removeChannel(giftRealtime);giftRealtime=null;}return oldBackHandler?.()};
+  const oldProfileOpen=openMemberProfile;
+  openMemberProfile=async function(id){
+    await oldProfileOpen(id);
+    if($('memberModal').classList.contains('hidden')||id===user?.id||user?.is_anonymous)return;
+    const actions=$('memberCard').querySelector('.profile-actions');
+    if(!actions)return;
+    if(!actions.querySelector('.profile-gift-btn')){
+      const b=document.createElement('button');b.type='button';b.className='btn profile-gift-btn';b.textContent='🎁 إهداء';
+      b.onclick=()=>{targetGiftMember(id);$('memberModal').classList.add('hidden');$('roomGiftBar')?.classList.add('open');$('giftDrawerToggle')?.scrollIntoView({block:'nearest',behavior:'smooth'});};
+      actions.appendChild(b);
+    }
+  };
+  function targetGiftMember(id){
+    targetSeatUser=id;
+    const p=profileCache[id]||{};
+    $('giftTargetLabel').textContent='المستلم: '+(p.display_name||'العضو')+' · '+(p.public_id||'')+' — يجب أن يكون جالساً على مقعد في هذه الغرفة.';
+  }
+  const prevRefreshSeats=refreshSeatUI;
+  refreshSeatUI=async function(){
+    await prevRefreshSeats();
+    const seats=[...document.querySelectorAll('#roomVoiceSeats .seat.occupied')];
+    for(const card of seats){
+      const nameBtn=card.querySelector('[data-seat-profile]');if(!nameBtn)continue;
+      const id=nameBtn.dataset.seatProfile,p=profileCache[id]||{};
+      if(!card.querySelector('.seat-avatar')){
+        const avatar=document.createElement('div');avatar.className='seat-avatar';
+        avatar.innerHTML=p.avatar_url?'<img src="'+esc(p.avatar_url)+'" alt="">':esc((p.display_name||'م').slice(0,1));
+        card.insertBefore(avatar,card.firstChild);
+      }
+      if(!card.querySelector('.seat-coins')){
+        const score=document.createElement('small');score.className='seat-coins';score.textContent='0 Coins';card.appendChild(score);
+      }
+      const {data:events}=await db.from('chat_room_gift_events').select('total_coins').eq('room_id',roomId).eq('recipient_id',id).limit(100);
+      const total=(events||[]).reduce((sum,row)=>sum+Number(row.total_coins||0),0);
+      card.querySelector('.seat-coins').textContent=total.toLocaleString('en-US')+' Coins';
+    }
+  };
+  const oldSendRoomGift=sendRoomGift;
+  sendRoomGift=async function(giftId){
+    const target=targetSeatUser;
+    if(!target){$('roomGiftStatus').textContent='اختر المستلم من مقعد الغرفة أو من ملفه الشخصي.';return;}
+    const p=profileCache[target];
+    if(!p?.public_id){$('roomGiftStatus').textContent='تعذر تحديد رقم عضوية المستلم.';return;}
+    $('roomGiftStatus').textContent='جارٍ إرسال الهدية...';
+    await oldSendRoomGift(giftId);
+  };
+  if($('logout')){
+    const prevLogout=$('logout').onclick;
+    $('logout').onclick=async function(){if(giftRealtime){await db.removeChannel(giftRealtime);giftRealtime=null;}return prevLogout?.()};
+  }
+})();
+
 </script></body></html>
