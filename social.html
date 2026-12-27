@@ -55,4 +55,4 @@ async function loadTickets(){let {data,error}=await db.from("chat_support_ticket
 $("ticketForm").onsubmit=async e=>{e.preventDefault();let {error}=await db.from("chat_support_tickets").insert({user_id:user.id,subject:$("ticketSubject").value.trim(),body:$("ticketBody").value.trim()});status("ticketStatus",error?.message||"تم إرسال طلبك إلى خدمة العملاء.",!!error);if(!error){$("ticketForm").reset();loadTickets()}};
 $("logout").onclick=async()=>{await db.auth.signOut();location.reload()};
 (async()=>{if(new URLSearchParams(location.search).has("reset"))showRecovery();let {data}=await db.auth.getSession();if(data.session&&!new URLSearchParams(location.search).has("reset")){user=data.session.user;try{await loadProfile();await enter()}catch(e){status("authStatus",e.message,true)}}})();
-</script></body></html>
+</script><script src="/mawaten-community.js"></script></body></html>
