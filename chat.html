@@ -603,10 +603,15 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
       voiceChannel.subscribe(status=>{if(status==='SUBSCRIBED')resolve();if(status==='CHANNEL_ERROR'||status==='TIMED_OUT')reject(new Error('تعذر الاتصال بغرفة الصوت'));});
     });
   }
+  function attachLocalTracks(pc){
+    if(!localStream)return;
+    const attached=new Set(pc.getSenders().map(sender=>sender.track?.id).filter(Boolean));
+    localStream.getTracks().forEach(track=>{if(attached.has(track.id))return;const sender=pc.addTrack(track,localStream);try{const params=sender.getParameters();if(!params.encodings?.length)params.encodings=[{}];params.encodings[0].maxBitrate=24000;sender.setParameters(params).catch(()=>{});}catch(_){}});
+  }
   function getPeer(id){
-    let pc=voicePeers.get(id);if(pc)return pc;
+    let pc=voicePeers.get(id);if(pc){attachLocalTracks(pc);return pc;}
     pc=new RTCPeerConnection(rtcConfig);voicePeers.set(id,pc);
-    localStream?.getTracks().forEach(track=>{const sender=pc.addTrack(track,localStream);try{const params=sender.getParameters();if(!params.encodings?.length)params.encodings=[{}];params.encodings[0].maxBitrate=24000;sender.setParameters(params).catch(()=>{});}catch(_){}});
+    attachLocalTracks(pc);
     pc.onicecandidate=e=>{if(e.candidate)sendVoice('voice-signal',{kind:'ice',from:user.id,to:id,candidate:e.candidate});};
     pc.ontrack=e=>{
       let stream=e.streams?.[0];if(!stream){stream=remoteStreams.get(id)||new MediaStream();stream.addTrack(e.track);}
