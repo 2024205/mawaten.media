@@ -124,6 +124,9 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
     $('roomPeople').querySelectorAll('[data-room-profile]').forEach(b=>b.onclick=()=>openMemberProfile(b.dataset.roomProfile));
     await refreshSeatUI();
   };
+  const oldBubble=bubble;
+  bubble=function(m,mine){return oldBubble(m,mine).replace('<div class="meta">','<div class="meta" data-message-profile="'+esc(m.visitor_id)+'" style="cursor:pointer">');};
+  $('roomMsgs').addEventListener('click',e=>{const meta=e.target.closest('[data-message-profile]');if(meta)openMemberProfile(meta.dataset.messageProfile);});
   const oldProfile=openMemberProfile;
   openMemberProfile=async function(id){
     await oldProfile(id);
