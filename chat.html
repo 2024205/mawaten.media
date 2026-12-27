@@ -120,7 +120,8 @@ body.mw-menu-open .mw-app-drawer{transform:translateX(0)}body.mw-menu-open .mw-a
 .mw-live-room #roomVoiceSeats .seat,.mw-live-room #roomVoiceSeats .seat.occupied{height:94px;min-height:94px;max-height:94px;overflow:visible;position:relative;border:1px solid rgba(255,255,255,.09);border-radius:18px;background:rgba(255,255,255,.035);backdrop-filter:blur(12px);box-shadow:inset 0 1px 0 rgba(255,255,255,.055);padding:5px 3px;gap:2px}
 .mw-live-room #roomVoiceSeats .seat.occupied{border-color:rgba(213,173,89,.27);background:rgba(255,255,255,.055)}
 .mw-live-room #roomVoiceSeats .seat-profile{width:100%;gap:2px}
-.mw-live-room #roomVoiceSeats [data-seat-leave]{display:none!important}
+.mw-live-room #roomVoiceSeats [data-seat-leave],.mw-live-room #roomVoiceSeats [data-gift-target]{display:none!important}
+.mw-live-room #roomVoiceSeats .seat>small:not(.voice-live-label):not(.seat-rank):not(.seat-coins){display:none!important}
 .mw-live-room #roomVoiceSeats .seat-avatar{width:43px;height:43px;flex:0 0 43px;border-radius:50%;overflow:hidden;border:2px solid rgba(230,203,137,.85);background:#24364f}
 .mw-live-room #roomVoiceSeats .seat-avatar img{width:100%;height:100%;border-radius:50%;object-fit:cover}
 .mw-live-room #roomVoiceSeats .seat-more{position:absolute;top:3px;left:4px;width:24px;height:24px;border:1px solid #ffffff20;border-radius:50%;background:#101d30cc;color:#fff;font-size:17px;line-height:1;padding:0;z-index:4}
@@ -286,6 +287,7 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
       const panel=document.createElement('div');panel.className='seat-actions';
       const add=(label,fn)=>{const x=document.createElement('button');x.type='button';x.textContent=label;x.onclick=async ev=>{ev.stopPropagation();await fn();panel.remove();};panel.appendChild(x);};
       add('الملف الشخصي',()=>openMemberProfile(id));
+      add('إهداء',()=>{targetSeatUser=id;const p=profileCache[id]||{};$('giftTargetLabel').textContent='المستلم المحدد: '+(p.display_name||'عضو')+' · '+(p.public_id||'');if(!$('roomGiftBar')?.classList.contains('open'))$('giftDrawerToggle')?.click();});
       if(id===user.id){
         add('نزول من القست',async()=>{await db.from('chat_room_voice_seats').delete().eq('room_id',roomId).eq('user_id',user.id);await refreshSeatUI();});
         add('تشغيل / إيقاف المايك',()=>document.querySelector('[data-voice-mic]')?.click());
