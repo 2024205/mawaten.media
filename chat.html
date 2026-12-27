@@ -151,6 +151,7 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
 
 /* Live gift drawer, room-wide gift effects and profile gifting */
 (function(){
+  let soundEnabled=false, giftRealtime=null, audioCtx=null, selectedGiftRecipient=null;
   const css=document.createElement('style');
   css.textContent=`
     #roomChat{position:relative}
@@ -192,108 +193,99 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
     if(send)form.insertBefore(bar,send);
     const toggle=document.createElement('button');toggle.type='button';toggle.className='gift-toggle';toggle.id='giftDrawerToggle';toggle.textContent='🎁 الهدايا';
     if(send)form.insertBefore(toggle,send);
-    toggle.addEventListener('click',()=>{bar.classList.toggle('open');if(bar.classList.contains('open'))refreshRoomGifts();});
+    toggle.addEventListener('click',()=>{bar.classList.toggle('open');if(bar.classList.contains('open'))loadGiftChoices();});
     const sound=document.createElement('button');sound.type='button';sound.className='gift-sound-toggle';sound.id='giftSoundToggle';sound.textContent='🔇 الصوت مغلق';
-    const header=bar.querySelector('div');
-    if(header)header.appendChild(sound);
-    soundEnabled=false;
+    const header=bar.querySelector('div');if(header)header.appendChild(sound);
     sound.addEventListener('click',()=>{soundEnabled=!soundEnabled;sound.textContent=soundEnabled?'🔊 الصوت يعمل':'🔇 الصوت مغلق';if(soundEnabled)playGiftSound();});
   }
   if(!$('giftStage')){const stage=document.createElement('div');stage.id='giftStage';$('roomChat')?.appendChild(stage);}
-  let soundEnabled=false,giftRealtime=null,lastGiftIds=new Set(),audioCtx=null;
   function playGiftSound(){
     if(!soundEnabled)return;
-    try{
-      const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
-      audioCtx=audioCtx||new Ctx();if(audioCtx.state==='suspended')audioCtx.resume();
-      const now=audioCtx.currentTime;
-      [660,880,1100].forEach((freq,i)=>{const osc=audioCtx.createOscillator(),gain=audioCtx.createGain();osc.type='sine';osc.frequency.value=freq;gain.gain.setValueAtTime(.0001,now+i*.09);gain.gain.exponentialRampToValueAtTime(.12,now+i*.09+.025);gain.gain.exponentialRampToValueAtTime(.0001,now+i*.09+.18);osc.connect(gain);gain.connect(audioCtx.destination);osc.start(now+i*.09);osc.stop(now+i*.09+.2);});
-    }catch(e){}
+    try{const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;audioCtx=audioCtx||new Ctx();if(audioCtx.state==='suspended')audioCtx.resume();const now=audioCtx.currentTime;[660,880,1100].forEach((freq,i)=>{const osc=audioCtx.createOscillator(),gain=audioCtx.createGain();osc.type='sine';osc.frequency.value=freq;gain.gain.setValueAtTime(.0001,now+i*.09);gain.gain.exponentialRampToValueAtTime(.12,now+i*.09+.025);gain.gain.exponentialRampToValueAtTime(.0001,now+i*.09+.18);osc.connect(gain);gain.connect(audioCtx.destination);osc.start(now+i*.09);osc.stop(now+i*.09+.2);});}catch(e){}
   }
+  async function loadGiftChoices(){
+    if(!user||user.is_anonymous||!roomId)return;
+    const [{data:w},{data:g}]=await Promise.all([db.from('chat_wallets').select('coins').eq('user_id',user.id).maybeSingle(),db.from('chat_gifts').select('id,name,emoji,coin_cost').eq('is_active',true).order('sort_order')]);
+    $('roomCoinBalance').textContent=w?.coins??0;
+    const balance=Number(w?.coins||0);
+    $('roomGiftList').innerHTML=(g||[]).map(x=>'<button type="button" class="gift-choice" data-live-gift="'+x.id+'" '+(balance<Number(x.coin_cost)?'disabled':'')+'><b>'+esc(x.emoji)+'</b>'+esc(x.name)+'<small>'+Number(x.coin_cost).toLocaleString('en-US')+' Coins</small></button>').join('')||'<span class="muted">لا توجد هدايا متاحة حالياً.</span>';
+  }
+  async function sendLiveGift(giftId){
+    if(!selectedGiftRecipient){$('roomGiftStatus').textContent='اختر مستلماً من مقاعد الغرفة أو من ملفه الشخصي.';return;}
+    const p=profileCache[selectedGiftRecipient];
+    if(!p?.public_id){$('roomGiftStatus').textContent='تعذر تحديد رقم عضوية المستلم.';return;}
+    $('roomGiftStatus').textContent='جارٍ إرسال الهدية...';
+    const {error}=await db.rpc('send_chat_gift_to_room_seat',{p_recipient_public_id:p.public_id,p_gift_id:giftId,p_quantity:1,p_room_id:roomId});
+    $('roomGiftStatus').textContent=error?'تعذر إرسال الهدية: '+error.message:'تم إرسال الهدية بنجاح.';
+    if(!error){await loadGiftChoices();await loadWallet();}
+  }
+  $('roomGiftList')?.addEventListener('click',e=>{
+    const btn=e.target.closest('[data-live-gift]');if(!btn)return;
+    e.preventDefault();e.stopImmediatePropagation();sendLiveGift(btn.dataset.liveGift);
+  },true);
   function showGiftEffect(ev){
-    if(!ev||lastGiftIds.has(ev.id))return;lastGiftIds.add(ev.id);if(lastGiftIds.size>100)lastGiftIds.delete(lastGiftIds.values().next().value);
+    if(!ev)return;
     const stage=$('giftStage'),seatBtn=document.querySelector('[data-seat-profile="'+ev.recipient_id+'"]')||document.querySelector('[data-gift-target="'+ev.recipient_id+'"]');
+    if(!stage)return;
     const roomRect=$('roomChat').getBoundingClientRect(),rect=seatBtn?.getBoundingClientRect();
-    const x=rect?rect.left+rect.width/2-roomRect.left:roomRect.width/2;
-    const y=rect?rect.top-roomRect.top+10:roomRect.height*.52;
+    const x=rect?rect.left+rect.width/2-roomRect.left:roomRect.width/2,y=rect?rect.top-roomRect.top+10:roomRect.height*.52;
     const cost=Number(ev.total_coins||ev.coin_cost||0),emoji=ev.gift_emoji||'🎁';
-    const size=cost>=1000?'epic':cost>=100?'medium':'small';
-    const rocket=String(ev.gift_name||'').includes('صاروخ')||emoji.includes('🚀');
-    const el=document.createElement('div');el.className='gift-flight '+size+(rocket?' rocket':'');
-    el.style.left=Math.max(38,Math.min(roomRect.width-38,x))+'px';el.style.top=Math.max(80,y)+'px';
+    const size=cost>=1000?'epic':cost>=100?'medium':'small',rocket=String(ev.gift_name||'').includes('صاروخ')||emoji.includes('🚀');
+    const el=document.createElement('div');el.className='gift-flight '+size+(rocket?' rocket':'');el.style.left=Math.max(38,Math.min(roomRect.width-38,x))+'px';el.style.top=Math.max(80,y)+'px';
     el.innerHTML='<span class="gift-emoji">'+esc(emoji)+'</span><span class="gift-label">'+esc(ev.gift_name||'هدية')+' · '+cost.toLocaleString('en-US')+' Coins</span>';
     stage.appendChild(el);setTimeout(()=>el.remove(),3000);playGiftSound();
     const sender=profileCache[ev.sender_id]?.display_name||'عضو',recipient=profileCache[ev.recipient_id]?.display_name||'عضو';
-    const notice=document.createElement('div');notice.className='gift-announcement';notice.textContent='🎁 '+sender+' أرسل '+(ev.quantity>1?'×'+ev.quantity+' ':'')+ev.gift_name+' إلى '+recipient+' · '+cost.toLocaleString('en-US')+' Coins';
+    const notice=document.createElement('div');notice.className='gift-announcement';notice.textContent='🎁 '+sender+' أرسل '+esc(ev.gift_name)+' إلى '+recipient+' · '+cost.toLocaleString('en-US')+' Coins';
     $('roomMsgs')?.appendChild(notice);if($('roomMsgs'))$('roomMsgs').scrollTop=$('roomMsgs').scrollHeight;
-    refreshRoomGifts();loadWallet();
+    updateSeatGiftTotals();loadGiftChoices();loadWallet();
   }
-  async function loadGiftProfiles(events){
-    const ids=[...new Set(events.flatMap(e=>[e.sender_id,e.recipient_id]))].filter(Boolean);
-    if(!ids.length)return;
-    const {data}=await db.from('chat_profiles').select('user_id,display_name,avatar_url,public_id').in('user_id',ids);
-    (data||[]).forEach(p=>profileCache[p.user_id]=p);
+  async function loadEventProfiles(events){
+    const ids=[...new Set(events.flatMap(e=>[e.sender_id,e.recipient_id]))].filter(Boolean);if(!ids.length)return;
+    const {data}=await db.from('chat_profiles').select('user_id,display_name,avatar_url,public_id').in('user_id',ids);(data||[]).forEach(p=>profileCache[p.user_id]=p);
   }
-  const previousOpen=openRoom;
-  openRoom=async function(r){
-    if(giftRealtime){await db.removeChannel(giftRealtime);giftRealtime=null;}
-    await previousOpen(r);
-    const {data:recent}=await db.from('chat_room_gift_events').select('*').eq('room_id',r.id).order('created_at',{ascending:false}).limit(12);
-    if(recent?.length){await loadGiftProfiles(recent);recent.reverse().forEach(showGiftEffect);}
-    giftRealtime=db.channel('room-gifts-'+r.id).on('postgres_changes',{event:'INSERT',schema:'public',table:'chat_room_gift_events',filter:'room_id=eq.'+r.id},async payload=>{await loadGiftProfiles([payload.new]);showGiftEffect(payload.new);}).subscribe();
-  };
-  const oldBackHandler=$('back')?.onclick;
-  if($('back'))$('back').onclick=async function(){if(giftRealtime){await db.removeChannel(giftRealtime);giftRealtime=null;}return oldBackHandler?.()};
+  async function updateSeatGiftTotals(){
+    if(!roomId)return;
+    const {data:events}=await db.from('chat_room_gift_events').select('recipient_id,total_coins').eq('room_id',roomId).limit(500);
+    const totals={};(events||[]).forEach(e=>totals[e.recipient_id]=(totals[e.recipient_id]||0)+Number(e.total_coins||0));
+    document.querySelectorAll('#roomVoiceSeats .seat.occupied').forEach(card=>{
+      const id=card.querySelector('[data-seat-profile]')?.dataset.seatProfile;if(!id)return;
+      const p=profileCache[id]||{};
+      if(!card.querySelector('.seat-avatar')){const avatar=document.createElement('div');avatar.className='seat-avatar';avatar.innerHTML=p.avatar_url?'<img src="'+esc(p.avatar_url)+'" alt="">':esc((p.display_name||'م').slice(0,1));card.insertBefore(avatar,card.firstChild);}
+      let score=card.querySelector('.seat-coins');if(!score){score=document.createElement('small');score.className='seat-coins';card.appendChild(score);}
+      score.textContent=(totals[id]||0).toLocaleString('en-US')+' Coins';
+    });
+  }
+  const seatsObserver=new MutationObserver(()=>{clearTimeout(seatsObserver.timer);seatsObserver.timer=setTimeout(updateSeatGiftTotals,100);});
+  if($('roomVoiceSeats'))seatsObserver.observe($('roomVoiceSeats'),{childList:true,subtree:true});
   const oldProfileOpen=openMemberProfile;
   openMemberProfile=async function(id){
     await oldProfileOpen(id);
     if($('memberModal').classList.contains('hidden')||id===user?.id||user?.is_anonymous)return;
-    const actions=$('memberCard').querySelector('.profile-actions');
-    if(!actions)return;
+    let actions=$('memberCard').querySelector('.profile-actions');
+    if(!actions){actions=document.createElement('div');actions.className='profile-actions';$('memberCard').appendChild(actions);}
     if(!actions.querySelector('.profile-gift-btn')){
       const b=document.createElement('button');b.type='button';b.className='btn profile-gift-btn';b.textContent='🎁 إهداء';
-      b.onclick=()=>{targetGiftMember(id);$('memberModal').classList.add('hidden');$('roomGiftBar')?.classList.add('open');$('giftDrawerToggle')?.scrollIntoView({block:'nearest',behavior:'smooth'});};
+      b.onclick=()=>{selectedGiftRecipient=id;const p=profileCache[id]||{};$('giftTargetLabel').textContent='المستلم: '+(p.display_name||'العضو')+' · '+(p.public_id||'')+' — يجب أن يكون جالساً في هذه الغرفة.';$('memberModal').classList.add('hidden');$('roomGiftBar')?.classList.add('open');loadGiftChoices();};
       actions.appendChild(b);
     }
   };
-  function targetGiftMember(id){
-    targetSeatUser=id;
-    const p=profileCache[id]||{};
-    $('giftTargetLabel').textContent='المستلم: '+(p.display_name||'العضو')+' · '+(p.public_id||'')+' — يجب أن يكون جالساً على مقعد في هذه الغرفة.';
-  }
-  const prevRefreshSeats=refreshSeatUI;
-  refreshSeatUI=async function(){
-    await prevRefreshSeats();
-    const seats=[...document.querySelectorAll('#roomVoiceSeats .seat.occupied')];
-    for(const card of seats){
-      const nameBtn=card.querySelector('[data-seat-profile]');if(!nameBtn)continue;
-      const id=nameBtn.dataset.seatProfile,p=profileCache[id]||{};
-      if(!card.querySelector('.seat-avatar')){
-        const avatar=document.createElement('div');avatar.className='seat-avatar';
-        avatar.innerHTML=p.avatar_url?'<img src="'+esc(p.avatar_url)+'" alt="">':esc((p.display_name||'م').slice(0,1));
-        card.insertBefore(avatar,card.firstChild);
-      }
-      if(!card.querySelector('.seat-coins')){
-        const score=document.createElement('small');score.className='seat-coins';score.textContent='0 Coins';card.appendChild(score);
-      }
-      const {data:events}=await db.from('chat_room_gift_events').select('total_coins').eq('room_id',roomId).eq('recipient_id',id).limit(100);
-      const total=(events||[]).reduce((sum,row)=>sum+Number(row.total_coins||0),0);
-      card.querySelector('.seat-coins').textContent=total.toLocaleString('en-US')+' Coins';
-    }
+  $('roomVoiceSeats')?.addEventListener('click',e=>{
+    const b=e.target.closest('[data-gift-target],[data-seat-profile]');if(!b)return;
+    const id=b.dataset.giftTarget||b.dataset.seatProfile;if(!id)return;
+    selectedGiftRecipient=id;const p=profileCache[id]||{};
+    $('giftTargetLabel').textContent='المستلم: '+(p.display_name||'العضو')+' · '+(p.public_id||'');
+  });
+  const oldOpen=openRoom;
+  openRoom=async function(r){
+    if(giftRealtime){await db.removeChannel(giftRealtime);giftRealtime=null;}
+    await oldOpen(r);
+    await loadGiftChoices();await updateSeatGiftTotals();
+    giftRealtime=db.channel('room-gifts-'+r.id).on('postgres_changes',{event:'INSERT',schema:'public',table:'chat_room_gift_events',filter:'room_id=eq.'+r.id},async payload=>{await loadEventProfiles([payload.new]);showGiftEffect(payload.new);}).subscribe();
   };
-  const oldSendRoomGift=sendRoomGift;
-  sendRoomGift=async function(giftId){
-    const target=targetSeatUser;
-    if(!target){$('roomGiftStatus').textContent='اختر المستلم من مقعد الغرفة أو من ملفه الشخصي.';return;}
-    const p=profileCache[target];
-    if(!p?.public_id){$('roomGiftStatus').textContent='تعذر تحديد رقم عضوية المستلم.';return;}
-    $('roomGiftStatus').textContent='جارٍ إرسال الهدية...';
-    await oldSendRoomGift(giftId);
-  };
-  if($('logout')){
-    const prevLogout=$('logout').onclick;
-    $('logout').onclick=async function(){if(giftRealtime){await db.removeChannel(giftRealtime);giftRealtime=null;}return prevLogout?.()};
-  }
+  const oldBack=$('back')?.onclick;
+  if($('back'))$('back').onclick=async function(){if(giftRealtime){await db.removeChannel(giftRealtime);giftRealtime=null;}selectedGiftRecipient=null;return oldBack?.()};
+  const oldLogout=$('logout')?.onclick;
+  if($('logout'))$('logout').onclick=async function(){if(giftRealtime){await db.removeChannel(giftRealtime);giftRealtime=null;}return oldLogout?.()};
 })();
 
 </script></body></html>
