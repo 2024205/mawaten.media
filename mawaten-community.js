@@ -219,6 +219,9 @@
     ]);
     box.innerHTML=(follow?'<button id="mwUnfollowProfile">إلغاء المتابعة</button>':'')+'<button id="mwBlockProfile">'+(blocked?"إلغاء الحظر":"حظر العضو")+'</button>';
     if(currentRoom&&(["owner","admin"].includes(staff?.role)||mod)){
+      box.innerHTML+='<button id="mwRoomMute">كتم العضو 10 دقائق في الغرفة</button><button id="mwRoomKick">إخراج من المقعد</button>';
+    }
+    if(currentRoom&&["owner","admin"].includes(staff?.role)){
       const {data:targetMod}=await dbx.from("chat_room_moderators").select("user_id").eq("room_id",currentRoom).eq("user_id",id).maybeSingle();
       box.innerHTML+='<button id="mwToggleMod">'+(targetMod?"إزالة مشرف الغرفة":"تعيين مشرف الغرفة")+'</button>';
     }
@@ -226,6 +229,8 @@
     $("mwUnfollowProfile")?.addEventListener("click",async()=>{const {error}=await dbx.from("chat_follows").delete().eq("follower_id",me.id).eq("followed_id",id);if(error)alert(error.message);else{alert("تم إلغاء المتابعة.");box.remove();}});
     $("mwBlockProfile").onclick=async()=>{const result=blocked?await dbx.from("chat_user_blocks").delete().eq("blocker_id",me.id).eq("blocked_id",id):await dbx.from("chat_user_blocks").insert({blocker_id:me.id,blocked_id:id});alert(result.error?result.error.message:(blocked?"تم إلغاء الحظر.":"تم حظر العضو."));};
     $("mwToggleMod")?.addEventListener("click",async()=>{const {data:existing}=await dbx.from("chat_room_moderators").select("user_id").eq("room_id",currentRoom).eq("user_id",id).maybeSingle();const result=existing?await dbx.from("chat_room_moderators").delete().eq("room_id",currentRoom).eq("user_id",id):await dbx.from("chat_room_moderators").insert({room_id:currentRoom,user_id:id,assigned_by:me.id});alert(result.error?result.error.message:(existing?"تمت إزالة مشرف الغرفة.":"تم تعيين مشرف الغرفة."));});
+    $("mwRoomMute")?.addEventListener("click",async()=>{const {error}=await dbx.rpc("moderate_chat_room_member",{p_room_id:currentRoom,p_target_user_id:id,p_minutes:10,p_reason:"كتم من مشرف الغرفة"});alert(error?error.message:"تم كتم العضو 10 دقائق وإخراجه من المقعد.");});
+    $("mwRoomKick")?.addEventListener("click",async()=>{const {error}=await dbx.from("chat_room_voice_seats").delete().eq("room_id",currentRoom).eq("user_id",id);alert(error?error.message:"تم إخراج العضو من المقعد.");});
   }
   async function initAdmin() {
     if(!$("accountResults"))return;
@@ -239,6 +244,7 @@
         const tools=document.createElement("div");tools.className="mw-admin-tools";tools.style.cssText="border-top:1px solid #e4e9f0;margin-top:10px;padding-top:10px";
         tools.innerHTML='<b>إدارة ملف العضو وصلاحياته</b><div class="mw-controls"><input data-field="display_name" placeholder="الاسم الظاهر"><input data-field="username" placeholder="اسم المستخدم"><input data-field="avatar_url" placeholder="رابط صورة الملف"><input data-field="cover_url" placeholder="رابط الغلاف"><input data-field="bio" placeholder="النبذة"><label>رفع صورة <input data-file="avatar" type="file" accept="image/*"></label><label>رفع غلاف <input data-file="cover" type="file" accept="image/*"></label><input data-field="level" type="number" min="1" max="1000" placeholder="المستوى"><input data-field="membership_tier" placeholder="الرتبة / VIP"><input data-field="vip_level" type="number" min="0" max="5" placeholder="VIP 0–5"></div><div class="mw-actions"><button data-admin-save>حفظ التعديلات</button><button data-admin-mute>كتم 10 دقائق</button><button data-admin-ban>حظر الحساب</button><button data-admin-unban>رفع الكتم/الحظر</button></div><small class="mw-admin-status" style="color:#788397"></small>';
         item.appendChild(tools);
+        dbx.from("chat_profiles").select("display_name,username,avatar_url,cover_url,bio,level,membership_tier,vip_level").eq("user_id",id).maybeSingle().then(({data})=>{if(!data)return;tools.querySelectorAll("[data-field]").forEach(input=>{const v=data[input.dataset.field];if(v!==null&&v!==undefined)input.value=String(v);});});
         const status=tools.querySelector(".mw-admin-status");
         const call=async(body)=>{status.textContent="جارٍ التنفيذ...";const {data,error}=await dbx.functions.invoke("manage-chat-accounts",{body});if(error||data?.error){status.textContent="تعذر التنفيذ: "+(data?.error||error?.message||"خطأ");return null;}status.textContent="تم تنفيذ العملية.";return data;};
         tools.querySelector("[data-admin-save]").onclick=async()=>{
@@ -258,6 +264,9 @@
     const {data}=await dbx.auth.getSession();me=data.session?.user;if(!me)return;
     const {data:p}=await dbx.from("chat_profiles").select("*").eq("user_id",me.id).maybeSingle();myProfile=p;
     if(!me.is_anonymous)await dbx.rpc("refresh_my_chat_membership_tier");
+    const {data:refreshed}=await dbx.from("chat_profiles").select("level,membership_tier,vip_level").eq("user_id",me.id).maybeSingle();
+    const level=$("miniLevel");
+    if(level&&refreshed){const tag=document.createElement("small");tag.className="mw-mini-tag";tag.textContent=(refreshed.membership_tier||"عضو جديد")+(refreshed.vip_level>0?" · VIP "+refreshed.vip_level:"");level.parentNode.appendChild(tag);}
     if($("tab-feed"))await initStories();
     await initChat();
     await initAdmin();
