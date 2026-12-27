@@ -65,14 +65,12 @@ async function enter(){profileCache[user.id]=profile;const guest=!!user.is_anony
 async function loadRooms(){let {data,error}=await db.from("chat_rooms").select("id,name,description").eq("is_active",true).eq("is_public",true).order("created_at");$("rooms").innerHTML=error?'<div class="empty">طبّق ترقية قاعدة البيانات أولاً.</div>':(data||[]).map(r=>'<article class="room"><h3>💬 '+esc(r.name)+'</h3><p>'+esc(r.description)+'</p><button class="btn full" data-id="'+r.id+'">دخول الغرفة</button></article>').join("")||'<div class="empty">لا توجد غرف.</div>';document.querySelectorAll("#rooms [data-id]").forEach(b=>b.onclick=()=>openRoom(data.find(r=>r.id===b.dataset.id)))}
 async function openRoom(r){roomId=r.id;document.body.classList.add("mw-live-room");$("myMiniProfile").classList.add("hidden");$("roomTitle").textContent=r.name;$("rooms").classList.add("hidden");$("roomChat").classList.remove("hidden");$("roomPeople").classList.remove("open");$("roomMsgs").classList.add("hidden");$("roomSend").classList.add("hidden");$("roomPeopleToggle").onclick=()=>$("roomPeople").classList.toggle("open");$("roomCommentsToggle").onclick=()=>{const hidden=$("roomMsgs").classList.toggle("hidden");$("roomSend").classList.toggle("hidden",hidden);$("roomCommentsToggle").textContent=hidden?"💬 الدردشة":"إخفاء الدردشة"};$("roomVideoToggle").onclick=()=>{const p=$("mwRoomPlayer");if(p){p.classList.toggle("hidden");p.scrollIntoView({block:"nearest",behavior:"smooth"});}};if(roomSub)await db.removeChannel(roomSub);if(presenceSub)await db.removeChannel(presenceSub);let {data,error}=await db.from("chat_messages").select("id,nickname,body,visitor_id,created_at").eq("room_id",roomId).is("deleted_at",null).order("created_at").limit(40);const rows=error?[]:(data||[]);const ids=[...new Set(rows.map(x=>x.visitor_id).filter(x=>/^[0-9a-f-]{36}$/i.test(x)))];if(ids.length){const pr=await db.from("chat_profiles").select("user_id,avatar_url,public_id,display_name").in("user_id",ids);(pr.data||[]).forEach(x=>profileCache[x.user_id]=x)}render($("roomMsgs"),rows);presenceSub=db.channel("presence-room-"+roomId,{config:{presence:{key:user?.id||("guest-"+Math.random().toString(36).slice(2))}}}).on("presence",{event:"sync"},()=>renderRoomPeople()).subscribe(async state=>{if(state==="SUBSCRIBED"&&user){await presenceSub.track({user_id:user.id,display_name:profile?.display_name||"عضو"})}});roomSub=db.channel("room-"+roomId).on("postgres_changes",{event:"INSERT",schema:"public",table:"chat_messages",filter:"room_id=eq."+roomId},async p=>{if(p.new.deleted_at)return;if(!profileCache[p.new.visitor_id]){const pr=await db.from("chat_profiles").select("user_id,avatar_url,public_id,display_name").eq("user_id",p.new.visitor_id).maybeSingle();if(pr.data)profileCache[pr.data.user_id]=pr.data}if(!$("roomMsgs").classList.contains("hidden"))append($("roomMsgs"),p.new,p.new.visitor_id===user?.id)}).subscribe()}
 async function renderRoomPeople(){
-let people=[];if(presenceSub){const state=presenceSub.presenceState();people=Object.values(state).flat().filter(x=>x&&x.user_id)}
-const ids=[...new Set(people.map(x=>x.user_id))];
-const {data:follows}=await db.from("chat_follows").select("followed_id").eq("follower_id",user.id);
-const followedIds=(follows||[]).map(x=>x.followed_id).filter(id=>id!==user.id);
-const {data:roster}=followedIds.length?await db.from("chat_profiles").select("user_id,display_name,avatar_url,public_id").in("user_id",followedIds).limit(60):{data:[]};
-const all=roster||[],online=all.filter(p=>ids.includes(p.user_id)),offline=all.filter(p=>!ids.includes(p.user_id));
-const renderPeople=arr=>arr.map(p=>'<div class="person-chip"><span class="person-face">'+(p.avatar_url?'<img src="'+esc(p.avatar_url)+'" style="width:28px;height:28px">':esc((p.display_name||"م").slice(0,1)))+'</span><span>'+esc(p.display_name||"عضو")+'<small>'+esc(p.public_id||"عضو")+'</small></span></div>').join("");
-$("roomPeople").innerHTML='<div style="min-width:100%"><b style="font-size:11px">المتصلون الآن ('+online.length+')</b><div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:7px">'+(renderPeople(online)||'<span class="muted">لا يوجد أعضاء متصلون حالياً.</span>')+'</div><div class="muted" style="margin-top:10px">ركن الغرفة · الأعضاء غير المتصلين ('+offline.length+')</div><div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:6px">'+(renderPeople(offline)||'<span class="muted">لا يوجد أعضاء غير متصلين للعرض.</span>')+'</div></div>';
+const state=presenceSub?presenceSub.presenceState():{},onlineIds=[...new Set(Object.values(state).flat().filter(x=>x?.user_id).map(x=>x.user_id))];
+const {data:roster}=await db.from("chat_profiles").select("user_id,display_name,avatar_url,public_id").neq("user_id",user.id).order("display_name").limit(100);
+const all=roster||[],online=all.filter(p=>onlineIds.includes(p.user_id)),offline=all.filter(p=>!onlineIds.includes(p.user_id));
+const renderPeople=arr=>arr.map(p=>'<button type="button" class="person-chip" data-room-member="'+p.user_id+'"><span class="person-face">'+(p.avatar_url?'<img src="'+esc(p.avatar_url)+'" style="width:28px;height:28px">':esc((p.display_name||"م").slice(0,1)))+'</span><span>'+esc(p.display_name||"عضو")+'<small>'+esc(p.public_id||"عضو")+'</small></span></button>').join("");
+$("roomPeople").innerHTML='<div style="min-width:100%"><b style="font-size:11px">المتصلون الآن ('+online.length+')</b><div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:7px">'+(renderPeople(online)||'<span class="muted">لا يوجد أعضاء متصلون حالياً.</span>')+'</div><div class="muted" style="margin-top:10px">غير المتصلين ('+offline.length+')</div><div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:6px">'+(renderPeople(offline)||'<span class="muted">لا يوجد أعضاء غير متصلين.</span>')+'</div></div>';
+$("roomPeople").querySelectorAll("[data-room-member]").forEach(b=>b.onclick=()=>openMemberProfile(b.dataset.roomMember));
 }
 function bubble(m,mine){const p=profileCache[m.visitor_id]||{};const avatar=p.avatar_url?'<img src="'+esc(p.avatar_url)+'" alt="" style="width:28px;height:28px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-left:6px">':'<span class="avatar" style="display:inline-grid;width:28px;height:28px;vertical-align:middle;margin-left:6px">'+esc((m.nickname||"م").slice(0,1))+'</span>';return '<div class="bubble '+(mine?'mine':'')+'"><div class="meta">'+avatar+esc(m.nickname||"عضو")+(p.public_id?' · '+esc(p.public_id):'')+' · '+new Date(m.created_at).toLocaleTimeString("ar",{hour:"2-digit",minute:"2-digit"})+'</div>'+esc(m.body)+'</div>'}
 function render(el,rows){el.innerHTML=rows.map(x=>bubble(x,x.visitor_id===user?.id)).join("")||'<div class="empty">ابدأ الحديث هنا 👋</div>';el.scrollTop=el.scrollHeight}
@@ -419,7 +417,7 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
       let audio=document.querySelector('audio[data-voice-audio="'+id+'"]');
       if(!audio){audio=document.createElement('audio');audio.className='voice-audio';audio.autoplay=true;audio.playsInline=true;audio.dataset.voiceAudio=id;document.body.appendChild(audio);}
       audio.srcObject=stream;audio.play().catch(()=>voiceStatus('اضغط داخل الصفحة لتفعيل صوت المستمعين.'));
-      monitorStream(id,stream);
+      /* no per-peer audio analyser: preserve mobile CPU for live audio */
       voiceState.set(id,{...(voiceState.get(id)||{}),active:true});refreshVoiceBadges();
     };
     pc.onconnectionstatechange=()=>{if(['failed','closed','disconnected'].includes(pc.connectionState)){if(pc.connectionState==='failed')voiceStatus('تعذر ربط صوت أحد الأعضاء. قد تحتاج الشبكة إلى خادم TURN.');}};
@@ -431,14 +429,7 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
     const offer=await pc.createOffer();await pc.setLocalDescription(offer);
     sendVoice('voice-signal',{kind:'offer',from:user.id,to:id,description:pc.localDescription});
   }
-  function monitorStream(id,stream){
-    try{
-      const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
-      const ctx=new Ctx(),source=ctx.createMediaStreamSource(stream),analyser=ctx.createAnalyser();analyser.fftSize=256;source.connect(analyser);remoteAnalyzers.set(id,{ctx,analyser});
-      const data=new Uint8Array(analyser.frequencyBinCount);
-      const tick=()=>{if(!remoteAnalyzers.has(id))return;analyser.getByteTimeDomainData(data);let sum=0;for(const n of data){const d=(n-128)/128;sum+=d*d;}const rms=Math.sqrt(sum/data.length);const speaking=rms>.035;voiceState.set(id,{...(voiceState.get(id)||{}),active:true,speaking});setWave(id,speaking);requestAnimationFrame(tick);};tick();
-    }catch(e){}
-  }
+  function monitorStream(id,stream){voiceState.set(id,{...(voiceState.get(id)||{}),active:true,speaking:false});}
   async function startVoice(){
     if(user?.is_anonymous){voiceStatus('يلزم تسجيل الدخول بحساب دائم لتشغيل المايك.');return;}
     const {data:seat}=await db.from('chat_room_voice_seats').select('seat_number').eq('room_id',roomId).eq('user_id',user.id).maybeSingle();
@@ -454,13 +445,7 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
       refreshVoiceBadges();voiceStatus('الميكروفون يعمل. أنت مباشر في الغرفة الصوتية.');
     }catch(e){localStream?.getTracks().forEach(t=>t.stop());localStream=null;voiceStatus(e.name==='NotAllowedError'?'اسمح للمتصفح باستخدام الميكروفون من إعدادات الموقع.':'تعذر تشغيل المايك: '+e.message);}
   }
-  function monitorLocal(){
-    try{
-      const Ctx=window.AudioContext||window.webkitAudioContext,ctx=new Ctx(),source=ctx.createMediaStreamSource(localStream),analyser=ctx.createAnalyser();analyser.fftSize=256;source.connect(analyser);localAnalyzer={ctx,analyser};
-      const data=new Uint8Array(analyser.frequencyBinCount);
-      const tick=()=>{if(!localStream||!localAnalyzer)return;analyser.getByteTimeDomainData(data);let sum=0;for(const n of data){const d=(n-128)/128;sum+=d*d;}const rms=Math.sqrt(sum/data.length),speaking=rms>.035;voiceState.set(user.id,{active:true,speaking});setWave(user.id,speaking);requestAnimationFrame(tick);};tick();
-    }catch(e){}
-  }
+  function monitorLocal(){voiceState.set(user.id,{active:true,speaking:false});}
   function closePeer(id){
     const pc=voicePeers.get(id);if(pc)pc.close();voicePeers.delete(id);
     const audio=document.querySelector('audio[data-voice-audio="'+id+'"]');if(audio){audio.pause();audio.srcObject=null;audio.remove();}
