@@ -22,19 +22,6 @@ for select to authenticated using (
   exists (select 1 from public.chat_rooms r
           where r.id=room_id and r.is_active=true and r.is_public=true)
 );
-drop policy if exists "Send gift event to occupied seat" on public.chat_room_gift_events;
-create policy "Send gift event to occupied seat" on public.chat_room_gift_events
-for insert to authenticated with check (
-  sender_id=(select auth.uid())
-  and (select private.is_permanent_chat_user())
-  and exists (select 1 from public.chat_room_voice_seats s
-              where s.room_id=chat_room_gift_events.room_id
-                and s.user_id=chat_room_gift_events.recipient_id)
-  and exists (select 1 from public.chat_rooms r
-              where r.id=chat_room_gift_events.room_id
-                and r.is_active=true and r.is_public=true)
-);
-
 create or replace function public.send_chat_gift_to_room_seat(
   p_recipient_public_id text,
   p_gift_id uuid,
@@ -43,7 +30,7 @@ create or replace function public.send_chat_gift_to_room_seat(
 )
 returns jsonb
 language plpgsql
-security invoker
+security definer
 set search_path = ''
 as $function$
 declare
