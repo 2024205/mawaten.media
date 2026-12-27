@@ -39,6 +39,38 @@
 .mw-live-room #mwRoomPlayer{margin:6px 10px;padding:8px;border:1px solid #2c3d56;border-radius:13px;background:#111d30;color:#fff}
 .mw-live-room #mwRoomPlayer .mw-player{max-height:185px}
 @media(max-width:600px){.mw-live-room #roomVoiceSeats{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px 6px}.mw-live-room .seat{min-height:94px}.mw-live-room .seat-avatar{width:42px;height:42px}}
+
+/* Dark, lightweight live-room finish */
+.mw-live-room .chathead{background:rgba(15,25,42,.92);backdrop-filter:blur(12px)}
+.mw-live-room #roomVoiceSeats{background:transparent;gap:7px;padding:9px 8px}
+.mw-live-room .seat,
+.mw-live-room .seat.occupied{
+  min-height:78px;height:auto;padding:6px 3px;border-radius:16px;
+  border:1px solid rgba(173,195,226,.22);
+  background:linear-gradient(145deg,rgba(88,112,148,.20),rgba(29,45,68,.16));
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 5px 16px rgba(0,0,0,.12)
+}
+.mw-live-room .seat-avatar{width:40px;height:40px;border:1.5px solid rgba(218,190,124,.75);box-shadow:0 0 0 3px rgba(213,173,89,.08)}
+.mw-live-room .seat-profile b{font-size:10px;color:#f4f7ff}
+.mw-live-room .seat>small{color:#aebbd0}
+.mw-live-room .seat.vip-1,.mw-live-room .seat.vip-2,.mw-live-room .seat.vip-3,.mw-live-room .seat.vip-4{background:linear-gradient(145deg,rgba(85,117,158,.23),rgba(29,45,68,.18))}
+.mw-live-room #roomMsgs{background:linear-gradient(180deg,#0b1423,#0a1220);padding:12px 10px;overscroll-behavior:contain}
+.mw-live-room #roomMsgs .bubble{max-width:min(84%,520px);padding:9px 12px;margin:6px 0;border:1px solid rgba(163,184,215,.12);border-radius:16px 16px 16px 5px;background:rgba(35,51,75,.78);box-shadow:0 4px 14px rgba(0,0,0,.10);font-size:13px;line-height:1.75;overflow-wrap:anywhere}
+.mw-live-room #roomMsgs .mine{margin-right:auto;border-color:rgba(86,174,146,.22);border-radius:16px 16px 5px 16px;background:linear-gradient(135deg,rgba(28,93,78,.75),rgba(24,66,65,.82))}
+.mw-live-room #roomMsgs .bubble img{max-width:100%;border-radius:10px}
+.mw-live-room #roomSend{background:rgba(13,23,40,.96);padding:9px 10px calc(9px + env(safe-area-inset-bottom));border-top:1px solid rgba(160,181,210,.14)}
+.mw-live-room #roomSend .field{border-radius:22px;background:#17263b;border-color:#34455f;padding:10px 14px}
+.mw-live-room #mwRoomPlayer{background:rgba(17,29,48,.88);border:1px solid rgba(173,195,226,.18);box-shadow:0 8px 24px rgba(0,0,0,.16);backdrop-filter:blur(10px)}
+.mw-live-room #mwRoomPlayer .mw-player{max-height:190px;border-radius:12px}
+.mw-live-room #roomPeople{background:rgba(16,28,46,.97);border-color:#344761;backdrop-filter:blur(12px)}
+@media(max-width:600px){
+ .mw-live-room #roomVoiceSeats{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:7px 6px}
+ .mw-live-room .seat{min-height:72px;padding:5px 2px}
+ .mw-live-room .seat-avatar{width:36px;height:36px}
+ .mw-live-room #roomMsgs .bubble{font-size:12px;padding:8px 10px}
+}
+
 </style></head><body>
 <header class="top"><div class="brand"><div class="mark">م</div><div><h1>شات مُواطن</h1><small>صوت المواطن.. نبض الوطن</small></div></div><div style="display:flex;gap:7px"><a id="socialLink" href="/social.html">المجتمع</a><a id="adminLink" class="hidden" href="/chat-admin.html">إدارة الشات</a><a href="/">موقع مُواطن</a><button id="logout" class="hidden">خروج</button></div></header>
 <main id="auth" class="wrap auth"><section class="card"><div class="center"><div class="mark">م</div><h2 id="authTitle">مرحباً بك في شات مُواطن</h2><p class="muted">سجّل الدخول أو أنشئ حساباً للانضمام إلى المجتمع</p></div><form id="authForm"><div id="signupFields" class="hidden"><label>اسم العرض</label><input id="display" class="field" maxlength="40" placeholder="اسمك الظاهر"><label>اسم المستخدم</label><input id="username" class="field" maxlength="24" placeholder="حروف إنجليزية وأرقام و _"></div><label>البريد الإلكتروني</label><input id="email" type="email" class="field" required><label>كلمة المرور</label><input id="password" type="password" minlength="8" class="field" required><button id="authBtn" class="btn dark full">تسجيل الدخول</button></form><div class="center"><button id="switch" class="switch">إنشاء حساب جديد</button><button id="guestBtn" class="switch">الدخول كزائر دون بريد إلكتروني</button><button id="forgotBtn" class="switch" type="button">نسيت كلمة المرور؟</button></div><p class="hint">يمكنك الدخول كزائر والمشاركة في الغرف العامة. الرسائل الخاصة والمحفظة والهدايا تحتاج حساباً دائماً.</p><div id="authStatus" class="status"></div></section></main>
