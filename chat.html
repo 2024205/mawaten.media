@@ -333,7 +333,7 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
       const id=card.querySelector('[data-seat-profile]')?.dataset.seatProfile;if(id)addVoiceBadge(card,id);
     });
   }
-  const voiceObserver=new MutationObserver(()=>{if($('roomVoiceSeats'))refreshVoiceBadges();});
+  const voiceObserver=new MutationObserver(()=>{if($('roomVoiceSeats'))refreshVoiceBadges();if(localStream&&roomId&&$('roomVoiceSeats')?.querySelectorAll('[data-seat-profile]').length&& ![...$('roomVoiceSeats').querySelectorAll('[data-seat-profile]')].some(b=>b.dataset.seatProfile===user?.id))stopVoice();});
   if($('roomVoiceSeats'))voiceObserver.observe($('roomVoiceSeats'),{childList:true,subtree:true});
   function sendVoice(event,payload){if(voiceChannel&&voiceChannel.state==='joined')voiceChannel.send({type:'broadcast',event,payload});}
   async function ensureVoiceChannel(){
@@ -344,7 +344,7 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
       if(!payload||payload.from===user?.id||(payload.to&&payload.to!==user?.id))return;
       const from=payload.from;
       if(payload.kind==='who-is-live'){
-        if(localStream&&payload.from)sendVoice('voice-signal',{kind:'state',from:user.id,to:payload.from,active:true});
+        if(localStream&&payload.from){sendVoice('voice-signal',{kind:'state',from:user.id,to:payload.from,active:true});if(String(user.id)<String(payload.from))await makeVoiceOffer(payload.from);}
         return;
       }
       if(payload.kind==='state'){
