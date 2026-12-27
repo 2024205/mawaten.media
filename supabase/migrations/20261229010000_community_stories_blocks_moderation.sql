@@ -221,7 +221,7 @@ begin
   v_weeks := greatest(0,floor(extract(epoch from (now()-v_created))/604800)::integer);
   v_tier := case when v_weeks>=8 then 'VIP 2' when v_weeks>=4 then 'VIP 1' when v_weeks>=3 then 'VIP' when v_weeks>=2 then 'المستوى الثاني' when v_weeks>=1 then 'المستوى الأول' else 'عضو جديد' end;
   v_vip := case when v_weeks>=8 then 2 when v_weeks>=4 then 1 else 0 end;
-  v_level := greatest(1,least(1000,v_weeks+1));
+  v_level := greatest(1,least(1000,v_weeks));
   update public.chat_profiles set membership_weeks=v_weeks,membership_tier=v_tier,vip_level=greatest(vip_level,v_vip),level=greatest(level,v_level)
     where user_id=v_uid;
   return jsonb_build_object('weeks',v_weeks,'tier',v_tier,'vip_level',v_vip,'level',v_level);
