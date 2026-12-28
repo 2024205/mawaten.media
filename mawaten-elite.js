@@ -3,7 +3,7 @@
   const URL = "https://sfomyyvfxyvzsbmecqob.supabase.co";
   const KEY = "sb_publishable_Un8Xw6RLTCjrUM6hJjXGCg_GDvIwk21";
   const db = window.supabase.createClient(URL, KEY);
-  let currentUserId = null, heartbeatTimer = null, observer = null;
+  let currentUserId = null, sessionStartUid = null, heartbeatTimer = null, observer = null;
 
   const css = document.createElement("style");
   css.textContent = `
@@ -77,6 +77,8 @@
 
   async function startSession(session) {
     if (!session?.user) return;
+    if (sessionStartUid === session.user.id) return;
+    sessionStartUid = session.user.id;
     currentUserId = session.user.id;
 
     // Any fresh page load releases the old guest seat for this account.
@@ -102,9 +104,10 @@
 
   db.auth.getSession().then(({data}) => startSession(data.session));
   db.auth.onAuthStateChange((event,session) => {
-    if (session?.user) setTimeout(() => startSession(session),0);
-    else {
+    if (session?.user && ["SIGNED_IN","INITIAL_SESSION"].includes(event)) setTimeout(() => startSession(session),0);
+    else if (!session) {
       currentUserId=null;
+      sessionStartUid=null;
       if (heartbeatTimer) clearInterval(heartbeatTimer);
       if (observer) observer.disconnect();
     }
