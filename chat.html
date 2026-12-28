@@ -474,10 +474,21 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
       const p=profileCache[id]||{};
       if(!card.querySelector('.seat-avatar')){const avatar=document.createElement('div');avatar.className='seat-avatar';avatar.innerHTML=p.avatar_url?'<img src="'+esc(p.avatar_url)+'" alt="">':esc((p.display_name||'م').slice(0,1));card.insertBefore(avatar,card.firstChild);}
       let score=card.querySelector('.seat-coins');if(!score){score=document.createElement('small');score.className='seat-coins';card.appendChild(score);}
-      score.textContent=(totals[id]||0).toLocaleString('en-US')+' Coins';
+      const nextScore=(totals[id]||0).toLocaleString('en-US')+' Coins';
+      if(score.textContent!==nextScore)score.textContent=nextScore;
     });
   }
-  const seatsObserver=new MutationObserver(()=>{clearTimeout(seatsObserver.timer);seatsObserver.timer=setTimeout(updateSeatGiftTotals,100);});
+  const seatsObserver=new MutationObserver(mutations=>{
+    const relevant=mutations.some(m=>{
+      const target=m.target?.nodeType===1?m.target:m.target?.parentElement;
+      if(target?.closest?.('.seat-coins'))return false;
+      const nodes=[...m.addedNodes,...m.removedNodes];
+      return !nodes.length||nodes.some(n=>!(n.nodeType===1&&n.matches?.('.seat-coins')));
+    });
+    if(!relevant)return;
+    clearTimeout(seatsObserver.timer);
+    seatsObserver.timer=setTimeout(updateSeatGiftTotals,150);
+  });
   if($('roomVoiceSeats'))seatsObserver.observe($('roomVoiceSeats'),{childList:true,subtree:true});
   const oldProfileOpen=openMemberProfile;
   openMemberProfile=async function(id){
