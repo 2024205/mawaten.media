@@ -533,9 +533,13 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
   `;
   document.head.appendChild(voiceStyle);
   let voiceChannel=null,localStream=null,voicePeers=new Map(),remoteStreams=new Map(),remoteAnalyzers=new Map(),localAnalyzer=null,localMeterTimer=null;
+  let liveKitRoom=null,liveKitMicOn=false,liveKitCanPublish=false,liveKitClientPromise=null;
+  const YEMEN_ROOM_ID='5e83fb65-fda1-4ff3-b98c-b437b17bc26d';
+  const LIVEKIT_WS_URL='wss://mawaten-voice-32qv0vg6.livekit.cloud';
   const queuedIce=new Map();
   const rtcConfig={iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]};
   const voiceState=new Map();
+  function isYemenVoiceRoom(){return roomId===YEMEN_ROOM_ID;}
   function voiceStatus(t){const el=$('voiceRoomStatus');if(el)el.textContent=t;}
   function voiceWave(id){return document.querySelector('[data-voice-wave="'+id+'"]');}
   function setWave(id,on){const el=voiceWave(id);if(el)el.classList.toggle('speaking',!!on);}
@@ -549,8 +553,8 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
     label.textContent=voiceState.get(id)?.active?'🎙️ مباشر':'';
     if(id===user?.id){
       let controls=card.querySelector('.voice-controls');if(!controls){controls=document.createElement('div');controls.className='voice-controls';card.appendChild(controls);}
-      if(!controls.querySelector('[data-voice-mic]')){const b=document.createElement('button');b.type='button';b.className='voice-mic-btn';b.dataset.voiceMic='1';b.textContent=localStream?'🎙️ المايك يعمل':'🎤 تشغيل المايك';controls.appendChild(b);}
-      const b=controls.querySelector('[data-voice-mic]');b.classList.toggle('live',!!localStream);b.textContent=localStream?'🎙️ إيقاف المايك':'🎤 تشغيل المايك';
+      if(!controls.querySelector('[data-voice-mic]')){const b=document.createElement('button');b.type='button';b.className='voice-mic-btn';b.dataset.voiceMic='1';b.textContent=(isYemenVoiceRoom()?liveKitMicOn:!!localStream)?'🎙️ المايك يعمل':'🎤 تشغيل المايك';controls.appendChild(b);}
+      const b=controls.querySelector('[data-voice-mic]');const micOn=isYemenVoiceRoom()?liveKitMicOn:!!localStream;b.classList.toggle('live',micOn);b.textContent=micOn?'🎙️ إيقاف المايك':'🎤 تشغيل المايك';
     }
   }
   function refreshVoiceBadges(){
@@ -558,7 +562,7 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
       const id=card.querySelector('[data-seat-profile]')?.dataset.seatProfile;if(id)addVoiceBadge(card,id);
     });
   }
-  const voiceObserver=new MutationObserver(()=>{if($('roomVoiceSeats'))refreshVoiceBadges();if(localStream&&roomId&&$('roomVoiceSeats')&&![...$('roomVoiceSeats').querySelectorAll('[data-seat-profile]')].some(b=>b.dataset.seatProfile===user?.id)){stopVoice();return;}const live=new Set(seatIds());for(const id of [...voicePeers.keys()])if(!live.has(id))closePeer(id);if(localStream)for(const id of live)if(!voicePeers.has(id)&&String(user.id)<String(id))makeVoiceOffer(id).catch(()=>{});});
+  const voiceObserver=new MutationObserver(()=>{if($('roomVoiceSeats'))refreshVoiceBadges();if((localStream||liveKitMicOn)&&roomId&&$('roomVoiceSeats')&&![...$('roomVoiceSeats').querySelectorAll('[data-seat-profile]')].some(b=>b.dataset.seatProfile===user?.id)){if(isYemenVoiceRoom())stopLiveKitMic();else stopVoice();return;}const live=new Set(seatIds());for(const id of [...voicePeers.keys()])if(!live.has(id))closePeer(id);if(localStream&&!isYemenVoiceRoom())for(const id of live)if(!voicePeers.has(id)&&String(user.id)<String(id))makeVoiceOffer(id).catch(()=>{});});
   if($('roomVoiceSeats'))voiceObserver.observe($('roomVoiceSeats'),{childList:true,subtree:true});
   function sendVoice(event,payload){if(voiceChannel&&voiceChannel.state==='joined')voiceChannel.send({type:'broadcast',event,payload});}
   window.addEventListener('mw-room-mute-member',e=>{const id=e.detail?.userId;if(id&&voiceChannel?.state==='joined')sendVoice('voice-signal',{kind:'moderated-mute',from:user?.id,to:id});});
@@ -633,7 +637,128 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
   }
   document.addEventListener('pointerdown',()=>{document.querySelectorAll('audio.voice-audio').forEach(a=>{if(a.paused)a.play().catch(()=>{});});});
   function monitorStream(id,stream){voiceState.set(id,{...(voiceState.get(id)||{}),active:true,speaking:false});}
+
+  async function loadLiveKitClient(){
+    if(window.LivekitClient)return window.LivekitClient;
+    if(!liveKitClientPromise){
+      liveKitClientPromise=new Promise((resolve,reject)=>{
+        const script=document.createElement('script');
+        script.src='https://cdn.jsdelivr.net/npm/livekit-client@2.26.3/dist/livekit-client.umd.min.js';
+        script.async=true;
+        script.onload=()=>window.LivekitClient?resolve(window.LivekitClient):reject(new Error('تعذر تحميل مكتبة LiveKit'));
+        script.onerror=()=>reject(new Error('تعذر تحميل مكتبة الصوت. تحقق من الإنترنت.'));
+        document.head.appendChild(script);
+      });
+    }
+    return liveKitClientPromise;
+  }
+  async function fetchLiveKitToken(){
+    const {data,error}=await db.auth.getSession();
+    if(error||!data?.session?.access_token)throw new Error('انتهت جلسة الدخول. سجّل الدخول من جديد.');
+    const response=await fetch('/.netlify/functions/livekit-token',{
+      method:'POST',
+      headers:{'Authorization':'Bearer '+data.session.access_token,'Content-Type':'application/json'},
+      body:JSON.stringify({roomId:YEMEN_ROOM_ID})
+    });
+    const payload=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(payload.error||'تعذر تجهيز تصريح الصوت.');
+    return payload;
+  }
+  async function connectLiveKitRoom(force=false,tokenPayload=null){
+    if(!isYemenVoiceRoom())return null;
+    if(liveKitRoom&&!force)return liveKitRoom;
+    if(liveKitRoom){try{await liveKitRoom.disconnect();}catch(_){}liveKitRoom=null;}
+    const sdk=await loadLiveKitClient();
+    const payload=tokenPayload||await fetchLiveKitToken();
+    if(!payload.token||!payload.wsUrl)throw new Error('استجابة خادم الصوت غير مكتملة.');
+    const room=new sdk.Room({adaptiveStream:true,dynacast:true});
+    liveKitRoom=room;
+    liveKitCanPublish=payload.canPublish===true;
+    room.on(sdk.RoomEvent.TrackSubscribed,(track,publication,participant)=>{
+      if(track.kind!=='audio')return;
+      const elements=track.attach();
+      elements.forEach(el=>{el.autoplay=true;el.playsInline=true;el.classList.add('voice-audio','livekit-audio');el.dataset.livekitParticipant=participant.identity;document.body.appendChild(el);el.play?.().catch(()=>{});});
+      voiceState.set(participant.identity,{...(voiceState.get(participant.identity)||{}),active:true});
+      refreshVoiceBadges();
+    });
+    room.on(sdk.RoomEvent.TrackUnsubscribed,(track)=>{
+      track.detach().forEach(el=>el.remove());
+    });
+    room.on(sdk.RoomEvent.ParticipantConnected,(participant)=>{
+      voiceState.set(participant.identity,{...(voiceState.get(participant.identity)||{}),active:true});
+      refreshVoiceBadges();
+    });
+    room.on(sdk.RoomEvent.ParticipantDisconnected,(participant)=>{
+      voiceState.set(participant.identity,{active:false,speaking:false});
+      document.querySelectorAll('[data-livekit-participant="'+participant.identity+'"]').forEach(el=>{el.pause?.();el.srcObject=null;el.remove();});
+      refreshVoiceBadges();
+    });
+    room.on(sdk.RoomEvent.ActiveSpeakersChanged,(speakers)=>{
+      const active=new Set(speakers.map(p=>p.identity));
+      room.remoteParticipants.forEach(p=>voiceState.set(p.identity,{...(voiceState.get(p.identity)||{}),active:true,speaking:active.has(p.identity)}));
+      if(user?.id)voiceState.set(user.id,{active:liveKitMicOn,speaking:active.has(user.id)});
+      refreshVoiceBadges();
+    });
+    room.on(sdk.RoomEvent.Reconnecting,()=>voiceStatus('يعاد الاتصال بالصوت…'));
+    room.on(sdk.RoomEvent.Reconnected,()=>voiceStatus('عاد اتصال الصوت بنجاح.'));
+    room.on(sdk.RoomEvent.Disconnected,()=>{
+      if(liveKitRoom===room){liveKitRoom=null;liveKitMicOn=false;liveKitCanPublish=false;}
+      document.querySelectorAll('.livekit-audio').forEach(el=>{el.pause?.();el.srcObject=null;el.remove();});
+      refreshVoiceBadges();
+    });
+    try{
+      await room.connect(payload.wsUrl||LIVEKIT_WS_URL,payload.token);
+      voiceState.set(user.id,{active:liveKitMicOn,speaking:false});
+      refreshVoiceBadges();
+      return room;
+    }catch(error){
+      if(liveKitRoom===room)liveKitRoom=null;
+      liveKitCanPublish=false;
+      try{await room.disconnect();}catch(_){}
+      throw error;
+    }
+  }
+  async function startLiveKitMic(){
+    const {data:activeMute}=await db.from('chat_room_moderation').select('id').eq('room_id',roomId).eq('user_id',user.id).eq('action','mute').gt('expires_at',new Date().toISOString()).limit(1).maybeSingle();
+    if(activeMute){voiceStatus('الميكروفون مكتوم مؤقتاً من مشرف الغرفة.');return;}
+    if(user?.is_anonymous){voiceStatus('يلزم تسجيل الدخول بحساب دائم لتشغيل المايك.');return;}
+    const {data:seat}=await db.from('chat_room_voice_seats').select('seat_number').eq('room_id',roomId).eq('user_id',user.id).maybeSingle();
+    if(!seat){voiceStatus('اجلس على أحد المقاعد أولاً قبل تشغيل المايك.');return;}
+    try{
+      const tokenPayload=await fetchLiveKitToken();
+      if(tokenPayload.canPublish!==true){voiceStatus('لا يمكن تشغيل المايك الآن. تحقق من المقعد أو صلاحية الكتم.');return;}
+      if(!liveKitRoom||!liveKitCanPublish)await connectLiveKitRoom(true,tokenPayload);
+      await liveKitRoom.localParticipant.setMicrophoneEnabled(true);
+      liveKitMicOn=true;
+      voiceState.set(user.id,{active:true,speaking:false});
+      refreshVoiceBadges();
+      voiceStatus('الميكروفون يعمل عبر LiveKit. أنت مباشر في الغرفة اليمنية.');
+    }catch(e){
+      liveKitMicOn=false;
+      voiceStatus(e?.name==='NotAllowedError'?'اسمح للمتصفح باستخدام الميكروفون من إعدادات الموقع.':'تعذر تشغيل المايك: '+(e?.message||'حاول مرة أخرى'));
+      refreshVoiceBadges();
+    }
+  }
+  async function stopLiveKitMic(){
+    try{if(liveKitRoom)await liveKitRoom.localParticipant.setMicrophoneEnabled(false);}catch(_){}
+    liveKitMicOn=false;
+    if(user?.id)voiceState.set(user.id,{active:false,speaking:false});
+    refreshVoiceBadges();
+    voiceStatus('تم إيقاف المايك. ما زلت تستطيع سماع الغرفة.');
+  }
+  async function disconnectLiveKitRoom(){
+    if(liveKitRoom){
+      try{if(liveKitMicOn)await liveKitRoom.localParticipant.setMicrophoneEnabled(false);}catch(_){}
+      try{await liveKitRoom.disconnect();}catch(_){}
+    }
+    liveKitRoom=null;liveKitMicOn=false;liveKitCanPublish=false;
+    document.querySelectorAll('.livekit-audio').forEach(el=>{el.pause?.();el.srcObject=null;el.remove();});
+    if(user?.id)voiceState.set(user.id,{active:false,speaking:false});
+    refreshVoiceBadges();
+  }
+
   async function startVoice(){
+    if(isYemenVoiceRoom())return startLiveKitMic();
     const {data:activeMute}=await db.from('chat_room_moderation').select('id').eq('room_id',roomId).eq('user_id',user.id).eq('action','mute').gt('expires_at',new Date().toISOString()).limit(1).maybeSingle();
     if(activeMute){voiceStatus('الميكروفون مكتوم مؤقتاً من مشرف الغرفة.');return;}
     if(user?.is_anonymous){voiceStatus('يلزم تسجيل الدخول بحساب دائم لتشغيل المايك.');return;}
@@ -658,6 +783,7 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
     remoteStreams.delete(id);queuedIce.delete(id);
   }
   async function stopVoice(){
+    if(isYemenVoiceRoom()){await disconnectLiveKitRoom();return;}
     if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null;}
     if(localAnalyzer){localAnalyzer.ctx.close().catch(()=>{});localAnalyzer=null;}
     sendVoice('voice-signal',{kind:'leave',from:user?.id});
@@ -668,7 +794,7 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
   }
   $('roomVoiceSeats')?.addEventListener('click',async e=>{
     const b=e.target.closest('[data-voice-mic]');if(!b)return;
-    e.preventDefault();e.stopPropagation();if(localStream)await stopVoice();else await startVoice();
+    e.preventDefault();e.stopPropagation();if(isYemenVoiceRoom()){if(liveKitMicOn)await stopLiveKitMic();else await startVoice();}else if(localStream)await stopVoice();else await startVoice();
   });
   const oldRoomOpenVoice=openRoom;
   openRoom=async function(r){
@@ -677,8 +803,13 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
     await oldRoomOpenVoice(r);
     const status=document.createElement('div');status.id='voiceRoomStatus';status.textContent='غرفة صوتية مباشرة — اجلس على مقعد ثم شغّل المايك.';
     $('roomVoiceSeats')?.insertAdjacentElement('afterend',status);
-    await ensureVoiceChannel();
-    sendVoice('voice-signal',{kind:'who-is-live',from:user.id});
+    if(isYemenVoiceRoom()){
+      try{await connectLiveKitRoom();voiceStatus('الصوت المباشر جاهز عبر LiveKit. اجلس على مقعد لتشغيل المايك.');}
+      catch(e){voiceStatus('تعذر الاتصال بالصوت حالياً: '+(e?.message||'تحقق من الاتصال'));}
+    }else{
+      await ensureVoiceChannel();
+      sendVoice('voice-signal',{kind:'who-is-live',from:user.id});
+    }
     refreshVoiceBadges();
   };
   const backVoice=$('back')?.onclick;
