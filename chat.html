@@ -676,8 +676,8 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
     liveKitCanPublish=payload.canPublish===true;
     room.on(sdk.RoomEvent.TrackSubscribed,(track,publication,participant)=>{
       if(track.kind!=='audio')return;
-      const elements=track.attach();
-      elements.forEach(el=>{el.autoplay=true;el.playsInline=true;el.classList.add('voice-audio','livekit-audio');el.dataset.livekitParticipant=participant.identity;document.body.appendChild(el);el.play?.().catch(()=>{});});
+      const attached=track.attach();
+      (Array.isArray(attached)?attached:[attached]).filter(Boolean).forEach(el=>{el.autoplay=true;el.playsInline=true;el.classList.add('voice-audio','livekit-audio');el.dataset.livekitParticipant=participant.identity;document.body.appendChild(el);el.play?.().catch(()=>{});});
       voiceState.set(participant.identity,{...(voiceState.get(participant.identity)||{}),active:true});
       refreshVoiceBadges();
     });
