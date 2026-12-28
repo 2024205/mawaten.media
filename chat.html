@@ -583,7 +583,7 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
         if(payload.active&&localStream&&String(user.id)<String(from))await makeVoiceOffer(from);
         return;
       }
-      if(payload.kind==='moderated-mute'){if(payload.to===user?.id){await stopVoice();voiceStatus('تم كتم المايك بواسطة مشرف الغرفة.');}return;}
+      if(payload.kind==='moderated-mute'){if(payload.to===user?.id){if(isYemenVoiceRoom())await stopLiveKitMic();else await stopVoice();voiceStatus('تم كتم المايك بواسطة مشرف الغرفة.');}return;}
       if(payload.kind==='offer'){
         /* Accept incoming audio even when this listener microphone is off. */
         const pc=getPeer(from);
@@ -804,7 +804,7 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
     const status=document.createElement('div');status.id='voiceRoomStatus';status.textContent='غرفة صوتية مباشرة — اجلس على مقعد ثم شغّل المايك.';
     $('roomVoiceSeats')?.insertAdjacentElement('afterend',status);
     if(isYemenVoiceRoom()){
-      try{await connectLiveKitRoom();voiceStatus('الصوت المباشر جاهز عبر LiveKit. اجلس على مقعد لتشغيل المايك.');}
+      try{await connectLiveKitRoom();await ensureVoiceChannel();voiceStatus('الصوت المباشر جاهز عبر LiveKit. اجلس على مقعد لتشغيل المايك.');}
       catch(e){voiceStatus('تعذر الاتصال بالصوت حالياً: '+(e?.message||'تحقق من الاتصال'));}
     }else{
       await ensureVoiceChannel();
