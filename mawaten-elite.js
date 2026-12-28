@@ -78,24 +78,26 @@
   async function startSession(session) {
     if (!session?.user) return;
     currentUserId = session.user.id;
+
+    // Any fresh page load releases the old guest seat for this account.
+    await db.rpc("leave_my_chat_room_seat");
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
+    heartbeatTimer = setInterval(() => {
+      if (!document.hidden && currentUserId) db.rpc("heartbeat_my_chat_room_seat").then(({error}) => {
+        if (error) console.warn("Seat heartbeat:",error.message);
+      });
+    },12000);
+
     const [{data:staff},{data:profile}] = await Promise.all([
       db.from("admins").select("role").eq("user_id",currentUserId).maybeSingle(),
       db.from("chat_profiles").select("vip_level").eq("user_id",currentUserId).maybeSingle()
     ]);
     if (staff?.role !== "owner" || Number(profile?.vip_level) < 5) return;
 
-    // A fresh page load means the previous room/call session ended: free this account's old guest seat.
-    await db.rpc("leave_my_chat_room_seat");
     paintOwner();
     if (observer) observer.disconnect();
     observer = new MutationObserver(() => paintOwner());
     observer.observe(document.body,{childList:true,subtree:true,characterData:true});
-    if (heartbeatTimer) clearInterval(heartbeatTimer);
-    heartbeatTimer = setInterval(() => {
-      if (!document.hidden) db.rpc("heartbeat_my_chat_room_seat").then(({error}) => {
-        if (error) console.warn("Seat heartbeat:",error.message);
-      });
-    },12000);
   }
 
   db.auth.getSession().then(({data}) => startSession(data.session));
