@@ -562,7 +562,27 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
       const id=card.querySelector('[data-seat-profile]')?.dataset.seatProfile;if(id)addVoiceBadge(card,id);
     });
   }
-  const voiceObserver=new MutationObserver(()=>{if($('roomVoiceSeats'))refreshVoiceBadges();if((localStream||liveKitMicOn)&&roomId&&$('roomVoiceSeats')&&![...$('roomVoiceSeats').querySelectorAll('[data-seat-profile]')].some(b=>b.dataset.seatProfile===user?.id)){if(isYemenVoiceRoom())stopLiveKitMic();else stopVoice();return;}const live=new Set(seatIds());for(const id of [...voicePeers.keys()])if(!live.has(id))closePeer(id);if(localStream&&!isYemenVoiceRoom())for(const id of live)if(!voicePeers.has(id)&&String(user.id)<String(id))makeVoiceOffer(id).catch(()=>{});});
+  const voiceObserver=new MutationObserver(mutations=>{
+    const isVoiceUiNode=node=>{
+      const el=node?.nodeType===1?node:node?.parentElement;
+      return !!el?.closest?.('.voice-wave,.voice-live-label,.voice-controls,[data-voice-mic]');
+    };
+    const seatChanged=mutations.some(m=>{
+      if(isVoiceUiNode(m.target))return false;
+      const changed=[...m.addedNodes,...m.removedNodes];
+      if(changed.length&&changed.every(isVoiceUiNode))return false;
+      return true;
+    });
+    if(!seatChanged)return;
+    if($('roomVoiceSeats'))refreshVoiceBadges();
+    if((localStream||liveKitMicOn)&&roomId&&$('roomVoiceSeats')&&![...$('roomVoiceSeats').querySelectorAll('[data-seat-profile]')].some(b=>b.dataset.seatProfile===user?.id)){
+      if(isYemenVoiceRoom())stopLiveKitMic();else stopVoice();
+      return;
+    }
+    const live=new Set(seatIds());
+    for(const id of [...voicePeers.keys()])if(!live.has(id))closePeer(id);
+    if(localStream&&!isYemenVoiceRoom())for(const id of live)if(!voicePeers.has(id)&&String(user.id)<String(id))makeVoiceOffer(id).catch(()=>{});
+  });
   if($('roomVoiceSeats'))voiceObserver.observe($('roomVoiceSeats'),{childList:true,subtree:true});
   function sendVoice(event,payload){if(voiceChannel&&voiceChannel.state==='joined')voiceChannel.send({type:'broadcast',event,payload});}
   window.addEventListener('mw-room-mute-member',e=>{const id=e.detail?.userId;if(id&&voiceChannel?.state==='joined')sendVoice('voice-signal',{kind:'moderated-mute',from:user?.id,to:id});});
