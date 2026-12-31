@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="google-site-verification" content="Dk-JCSvNsGQJE9Jn38gipiWEbfSArjtKqLN9IQeZ8ho" />
 <meta name="theme-color" content="#101d36">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="مواطن">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+
 <title>مُــوَاطِــن | صوت المواطن.. نبض الوطن</title>
 <meta name="description" content="مواطن منصة إخبارية تنقل آخر الأخبار المحلية والعربية والدولية، بصوت المواطن ونبض الوطن.">
 <meta name="robots" content="index,follow">
@@ -1563,5 +1569,15 @@ openAdminRoute();
 
 startSite();
 </script>
+
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js", {scope: "/"})
+      .catch(error => console.error("Mawaten SW:", error));
+  });
+}
+</script>
+
 </body>
 </html>

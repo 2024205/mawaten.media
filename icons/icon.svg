@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<rect width="512" height="512" rx="110" fill="#101d36"/>
+<circle cx="256" cy="256" r="190" fill="none" stroke="#d5ad59" stroke-width="15"/>
+<text x="256" y="335" text-anchor="middle"
+font-family="sans-serif" font-size="260" font-weight="bold"
+fill="#f0d28c">م</text>
+</svg>
