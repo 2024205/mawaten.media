@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "dev.pages.mawaten_media.twa",
+      "sha256_cert_fingerprints": [
+        "A6:43:A3:EF:92:6B:D4:EA:AB:90:CF:C0:BD:03:FD:C9:BE:2C:13:99:16:DA:80:E0:15:AD:62:31:2D:CF:DD:EF"
+      ]
+    }
+  }
+]
