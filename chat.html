@@ -686,7 +686,7 @@ $("logout").onclick=async()=>{if(user?.is_anonymous&&!confirm("إنهاء الز
   async function fetchLiveKitToken(){
     const {data,error}=await db.auth.getSession();
     if(error||!data?.session?.access_token)throw new Error('انتهت جلسة الدخول. سجّل الدخول من جديد.');
-    const response=await fetch('/.netlify/functions/livekit-token',{
+    const response=await fetch('/api/livekit-token',{
       method:'POST',
       headers:{'Authorization':'Bearer '+data.session.access_token,'Content-Type':'application/json'},
       body:JSON.stringify({roomId:YEMEN_ROOM_ID})
